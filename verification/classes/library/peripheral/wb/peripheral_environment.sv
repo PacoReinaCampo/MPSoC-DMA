@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              Classes Peripheral Environment                //
+//              WishBone B4 Bus Interface                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,32 +39,21 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_environment;
-  // Agent method instantiation
+  virtual peripheral_design_if vif;
   peripheral_agent      agent;
-
-  // ScoreBoard method instantiation
   peripheral_scoreboard scoreboard;
+  mailbox #(peripheral_transaction) mon2sb;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
   function new(virtual peripheral_design_if vif);
-    monitor_to_scoreboard = new();
-
-    // Create agent method
-    agent                 = new(vif, monitor_to_scoreboard);
-
-    // Create scoreboard method
-    scoreboard            = new(monitor_to_scoreboard);
+    this.vif   = vif;
+    mon2sb     = new();
+    agent      = new(vif, mon2sb);
+    scoreboard = new(mon2sb, 16);
   endfunction
 
   task run();
-    fork
-      agent.run();
-      scoreboard.run();
-    join_any
-
-    wait (agent.generator.count == scoreboard.compare_cnt);
-    $finish;
+    vif.reset_bus();
+    agent.run();
+    scoreboard.run();
   endtask
 endclass

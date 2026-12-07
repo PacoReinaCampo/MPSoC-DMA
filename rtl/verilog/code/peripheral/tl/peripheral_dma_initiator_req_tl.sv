@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              TileLink UL Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -36,10 +36,12 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
+//   Michael Tempelmeier <michael.tempelmeier@tum.de>
 //   Stefan Wallentowitz <stefan@wallentowitz.de>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 import peripheral_dma_pkg::*;
+import peripheral_tl_pkg::*;
 
 module peripheral_dma_initiator_req_tl #(
   parameter ADDR_WIDTH = 32,
@@ -48,24 +50,36 @@ module peripheral_dma_initiator_req_tl #(
   input clk,
   input rst,
 
-  output reg                  biu_req_hsel,
-  output reg [ADDR_WIDTH-1:0] biu_req_haddr,
-  output     [DATA_WIDTH-1:0] biu_req_hwdata,
-  output                      biu_req_hwrite,
-  output reg [           2:0] biu_req_hburst,
-  output     [           3:0] biu_req_hprot,
-  output     [           1:0] biu_req_htrans,
-  output reg                  biu_req_hmastlock,
+  // TileLink UL Channel A (Read Master Request)
+  output     [           2:0] tl_req_a_opcode,
+  output     [           2:0] tl_req_a_param,
+  output     [   TL_SZW-1:0]  tl_req_a_size,
+  output     [  TL_SRCW-1:0]  tl_req_a_source,
+  output     [ADDR_WIDTH-1:0] tl_req_a_address,
+  output     [   TL_DBW-1:0]  tl_req_a_mask,
+  output     [DATA_WIDTH-1:0] tl_req_a_data,
+  output                      tl_req_a_corrupt,
+  output reg                  tl_req_a_valid,
+  input                       tl_req_a_ready,
 
-  input [DATA_WIDTH-1:0] biu_req_hrdata,
-  input                  biu_req_hready,
+  // TileLink UL Channel D (Read Master Response)
+  input      [           2:0] tl_req_d_opcode,
+  input      [           2:0] tl_req_d_param,
+  input      [   TL_SZW-1:0]  tl_req_d_size,
+  input      [  TL_SRCW-1:0]  tl_req_d_source,
+  input                       tl_req_d_sink,
+  input                       tl_req_d_denied,
+  input      [DATA_WIDTH-1:0] tl_req_d_data,
+  input                       tl_req_d_corrupt,
+  input                       tl_req_d_valid,
+  output reg                  tl_req_d_ready,
 
   input                                req_start,
   input                                req_is_l2r,
   input  [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size,
-  input  [ADDR_WIDTH             -1:0] req_laddr,
+  input  [             ADDR_WIDTH-1:0] req_laddr,
   output                               req_data_valid,
-  output [DATA_WIDTH             -1:0] req_data,
+  output [             DATA_WIDTH-1:0] req_data,
   input                                req_data_ready
 );
 
@@ -73,50 +87,38 @@ module peripheral_dma_initiator_req_tl #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  // Wishbone state machine
-  localparam WB_REQ_WIDTH = 2;
-  localparam WB_REQ_IDLE = 2'b00;
-  localparam WB_REQ_DATA = 2'b01;
-  localparam WB_REQ_WAIT = 2'b10;
+  localparam TL_REQ_IDLE = 2'b00;
+  localparam TL_REQ_A    = 2'b01;
+  localparam TL_REQ_D    = 2'b10;
+  localparam TL_REQ_WAIT = 2'b11;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
   // State logic
-  reg     [           WB_REQ_WIDTH-1:0] wb_req_state;
-  reg     [           WB_REQ_WIDTH-1:0] nxt_tl_req_state;
+  reg  [                       1:0] tl_req_state;
+  reg  [                       1:0] nxt_tl_req_state;
 
   // Counter for the state machine for loaded words
-  reg     [DMA_REQFIELD_SIZE_WIDTH-3:0] wb_req_count;
-  reg     [DMA_REQFIELD_SIZE_WIDTH-3:0] nxt_tl_req_count;
+  reg  [DMA_REQFIELD_SIZE_WIDTH-3:0] tl_req_count;
+  reg  [DMA_REQFIELD_SIZE_WIDTH-3:0] nxt_tl_req_count;
 
-  // The wishbone data fetch and the NoC interface are seperated by a FIFO.
-  // This FIFO relaxes problems with bursts and their termination and decouples
-  // the timing of the NoC side and the wishbone side (in terms of termination).
+  // The fifo between TileLink and NoC
+  reg  [            DATA_WIDTH-1:0] data_fifo       [0:2];  // data storage
+  wire                              data_fifo_pop;          // NoC pops
+  reg                               data_fifo_push;         // TileLink pushes
 
-  // The intermediate store a FIFO of three elements
-  //
-  // There should be no combinatorial path from input to output, so
-  // that it takes one cycle before the wishbone interface knows
-  // about back pressure from the NoC. Additionally, the wishbone
-  // interface needs one extra cycle for burst termination. The data
-  // should be stored and not discarded. Finally, there is one
-  // element in the FIFO that is the normal timing decoupling.
+  wire [            DATA_WIDTH-1:0] data_fifo_out;          // Current first element
+  wire [            DATA_WIDTH-1:0] data_fifo_in;           // Push element
 
-  reg     [             DATA_WIDTH-1:0] data_fifo                                     [0:2];  // data storage
-  wire                                  data_fifo_pop;  // NoC pops
-  reg                                   data_fifo_push;  // WB pushes
-
-  wire    [             DATA_WIDTH-1:0] data_fifo_out;  // Current first element
-  wire    [             DATA_WIDTH-1:0] data_fifo_in;  // Push element
   // Shift register for current position (4th bit is full mark)
-  reg     [                        3:0] data_fifo_pos;
+  reg  [                       3:0] data_fifo_pos;
 
-  wire                                  data_fifo_empty;  // FIFO empty
-  wire                                  data_fifo_ready;  // FIFO accepts new elements
+  wire                              data_fifo_empty;        // FIFO empty
+  wire                              data_fifo_ready;        // FIFO accepts new elements
 
-  integer                               i;
+  integer                           i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -127,27 +129,21 @@ module peripheral_dma_initiator_req_tl #(
   assign req_data_valid  = ~data_fifo_empty;
   assign req_data        = data_fifo_out;
 
-  assign data_fifo_empty = data_fifo_pos[0];  // Empty when pushing to first one
-  assign data_fifo_out   = data_fifo[0];  // First element is out
-
-  // FIFO is not ready when back-pressure would result in discarded data,
-  // that is, we need one store element (high-water).
+  assign data_fifo_empty = data_fifo_pos[0];
+  assign data_fifo_out   = data_fifo[0];
+  assign data_fifo_in    = tl_req_d_data;
   assign data_fifo_ready = ~|data_fifo_pos[3:2];
 
   // FIFO position pointer logic
   always @(posedge clk) begin
     if (rst) begin
-      data_fifo_pos <= 4'b001;
+      data_fifo_pos <= 4'b0001;
     end else begin
       if (data_fifo_push & ~data_fifo_pop) begin
-        // push and no pop
         data_fifo_pos <= data_fifo_pos << 1;
       end else if (~data_fifo_push & data_fifo_pop) begin
-        // pop and no push
         data_fifo_pos <= data_fifo_pos >> 1;
       end else begin
-        // * no push or pop or
-        // * both push and pop
         data_fifo_pos <= data_fifo_pos;
       end
     end
@@ -155,131 +151,84 @@ module peripheral_dma_initiator_req_tl #(
 
   // FIFO data shifting logic
   always @(posedge clk) begin : data_fifo_shift
-    // Iterate all fifo elements, starting from lowest
     for (i = 0; i < 3; i = i + 1) begin
       if (data_fifo_pop) begin
-        // when popping data..
         if (data_fifo_push & data_fifo_pos[i+1]) begin
-          // .. and we also push this cycle, we need to check
-          // whether the pointer was on the next one
           data_fifo[i] <= data_fifo_in;
         end else if (i < 2) begin
-          // .. otherwise shift if not last
           data_fifo[i] <= data_fifo[i+1];
         end else begin
-          // the last stays static
           data_fifo[i] <= data_fifo[i];
         end
       end else if (data_fifo_push & data_fifo_pos[i]) begin
-        // when pushing only and this is the current write
-        // position
         data_fifo[i] <= data_fifo_in;
       end else begin
-        // else just keep
         data_fifo[i] <= data_fifo[i];
       end
     end
   end
 
-  // Wishbone interface logic
+  // TileLink UL Channel A static fields (Get request)
+  assign tl_req_a_opcode  = TL_A_GET;
+  assign tl_req_a_param   = 3'b000;
+  assign tl_req_a_size    = TL_SIZE_WORD;
+  assign tl_req_a_source  = 8'h00;
+  assign tl_req_a_address = req_laddr + (tl_req_count << 2);
+  assign tl_req_a_mask    = 4'b1111;
+  assign tl_req_a_data    = {DATA_WIDTH{1'b0}};
+  assign tl_req_a_corrupt = 1'b0;
 
-  // Statically zero (this interface reads)
-  assign biu_req_hwdata = 32'h0000_0000;
-  assign biu_req_hwrite = 1'b0;
-
-  // We only support full (aligned) word transfers
-  assign biu_req_hprot  = 4'b1111;
-
-  // We only need linear bursts
-  assign biu_req_htrans = 2'b00;
-
-  // The input to the fifo is the data from the bus
-  assign data_fifo_in    = biu_req_hrdata;
-
-  // Next state, wishbone combinatorial signals and counting
+  // Next state, combinatorial signals and counting
   always @(*) begin
-    // Signal defaults
-    nxt_tl_req_count = wb_req_count;
-    biu_req_hsel      = 1'b0;
-    biu_req_hmastlock = 1'b0;
-    data_fifo_push     = 1'b0;
+    tl_req_a_valid   = 1'b0;
+    tl_req_d_ready   = 1'b0;
+    nxt_tl_req_count = tl_req_count;
+    data_fifo_push   = 1'b0;
 
-    biu_req_haddr     = 32'hx;
-    biu_req_hburst    = 3'b000;
-
-    case (wb_req_state)
-      WB_REQ_IDLE: begin
-        // We are idle'ing
-
-        // Always reset counter
-        nxt_tl_req_count = 0;
-
+    case (tl_req_state)
+      TL_REQ_IDLE: begin
         if (req_start & req_is_l2r) begin
-          // start when new request is handled and it is a L2R
-          // request. Direct transition to data fetching from bus,
-          // as the FIFO is always empty at this point.
-          nxt_tl_req_state = WB_REQ_DATA;
+          nxt_tl_req_state = TL_REQ_A;
         end else begin
-          // otherwise keep idle'ing
-          nxt_tl_req_state = WB_REQ_IDLE;
+          nxt_tl_req_state = TL_REQ_IDLE;
+        end
+        nxt_tl_req_count = 0;
+      end
+      TL_REQ_A: begin
+        // TileLink Channel A Get request
+        tl_req_a_valid = 1'b1;
+        if (tl_req_a_ready) begin
+          nxt_tl_req_state = TL_REQ_D;
+        end else begin
+          nxt_tl_req_state = TL_REQ_A;
         end
       end
-      WB_REQ_DATA: begin
-        // We get data from the bus
-
-        // Signal cycle and strobe. We do bursts, but don't insert
-        // wait states, so both of them are always equal.
-        biu_req_hsel      = 1'b1;
-        biu_req_hmastlock = 1'b1;
-
-        // The address is the base address plus the counter
-        // Counter counts words, not bytes
-        biu_req_haddr     = req_laddr + (wb_req_count << 2);
-
-        if (~data_fifo_ready | (wb_req_count == req_size - 1)) begin
-          // If fifo gets full next cycle, do cycle termination
-          biu_req_hburst = 3'b111;
-        end else begin
-          // As long as we can also store the _next_ element in
-          // the fifo, signal we are in an incrementing burst
-          biu_req_hburst = 3'b010;
-        end
-
-        if (biu_req_hready) begin
-          // When this request was successfull..
-
-          // increment word counter
-          nxt_tl_req_count = wb_req_count + 1;
-          // signal push to data fifo
-          data_fifo_push     = 1'b1;
-
-          if (wb_req_count == req_size - 1) begin
-            // This was the last word
-            nxt_tl_req_state = WB_REQ_IDLE;
+      TL_REQ_D: begin
+        // TileLink Channel D AccessAckData response
+        tl_req_d_ready = 1'b1;
+        if (tl_req_d_valid) begin
+          data_fifo_push   = 1'b1;
+          nxt_tl_req_count = tl_req_count + 1;
+          if (tl_req_count == req_size - 1) begin
+            nxt_tl_req_state = TL_REQ_IDLE;
           end else if (data_fifo_ready) begin
-            // when FIFO can still get data, we stay here
-            nxt_tl_req_state = WB_REQ_DATA;
+            nxt_tl_req_state = TL_REQ_A;
           end else begin
-            // .. otherwise we wait for FIFO to become ready
-            nxt_tl_req_state = WB_REQ_WAIT;
+            nxt_tl_req_state = TL_REQ_WAIT;
           end
         end else begin
-          // ..otherwise we still wait for the acknowledgement
-          nxt_tl_req_state = WB_REQ_DATA;
+          nxt_tl_req_state = TL_REQ_D;
         end
       end
-      WB_REQ_WAIT: begin
-        // Waiting for FIFO to accept new data
+      TL_REQ_WAIT: begin
         if (data_fifo_ready) begin
-          // FIFO ready, restart burst
-          nxt_tl_req_state = WB_REQ_DATA;
+          nxt_tl_req_state = TL_REQ_A;
         end else begin
-          // wait
-          nxt_tl_req_state = WB_REQ_WAIT;
+          nxt_tl_req_state = TL_REQ_WAIT;
         end
       end
       default: begin
-        nxt_tl_req_state = WB_REQ_IDLE;
+        nxt_tl_req_state = TL_REQ_IDLE;
       end
     endcase
   end
@@ -287,11 +236,11 @@ module peripheral_dma_initiator_req_tl #(
   // Sequential part of the state machine
   always @(posedge clk) begin
     if (rst) begin
-      wb_req_state <= WB_REQ_IDLE;
-      wb_req_count <= 0;
+      tl_req_state <= TL_REQ_IDLE;
+      tl_req_count <= 0;
     end else begin
-      wb_req_state <= nxt_tl_req_state;
-      wb_req_count <= nxt_tl_req_count;
+      tl_req_state <= nxt_tl_req_state;
+      tl_req_count <= nxt_tl_req_count;
     end
   end
 endmodule

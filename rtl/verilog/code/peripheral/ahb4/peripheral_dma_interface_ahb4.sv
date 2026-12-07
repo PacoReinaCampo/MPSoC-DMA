@@ -40,6 +40,7 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 import peripheral_dma_pkg::*;
+import peripheral_ahb4_pkg::*;
 
 module peripheral_dma_interface_ahb4 #(
   parameter ADDR_WIDTH = 32,
@@ -57,10 +58,15 @@ module peripheral_dma_interface_ahb4 #(
   input [ADDR_WIDTH-1:0] ahb4_if_haddr,
   input [DATA_WIDTH-1:0] ahb4_if_hwdata,
   input                  ahb4_if_hwrite,
+  input [           2:0] ahb4_if_hsize,
+  input [           2:0] ahb4_if_hburst,
+  input [           3:0] ahb4_if_hprot,
+  input [           1:0] ahb4_if_htrans,
   input                  ahb4_if_hmastlock,
 
   output reg [DATA_WIDTH-1:0] ahb4_if_hrdata,
   output                      ahb4_if_hready,
+  output                      ahb4_if_hresp,
 
   output [DMA_REQUEST_WIDTH     -1:0] if_write_req,
   output [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos,
@@ -80,34 +86,55 @@ module peripheral_dma_interface_ahb4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // AHB-Lite pipelined address-phase registers
+  reg                  hvalid_r;
+  reg [ADDR_WIDTH-1:0] haddr_r;
+  reg                  hwrite_r;
+
   genvar i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Capture AHB-Lite address phase when HSEL & HTRANS is NONSEQ/SEQ
+  always @(posedge clk) begin
+    if (rst) begin
+      hvalid_r <= 1'b0;
+      haddr_r  <= {ADDR_WIDTH{1'b0}};
+      hwrite_r <= 1'b0;
+    end else begin
+      hvalid_r <= ahb4_if_hsel & ahb4_if_htrans[1];
+      haddr_r  <= ahb4_if_haddr;
+      hwrite_r <= ahb4_if_hwrite;
+    end
+  end
+
+  assign ahb4_if_hready = 1'b1;
+  assign ahb4_if_hresp  = HRESP_OKAY;
+
+  // Data phase execution
   assign if_write_req   = {ahb4_if_hwdata[DMA_REQFIELD_LADDR_WIDTH-1:0], ahb4_if_hwdata[DMA_REQFIELD_SIZE_WIDTH-1:0], ahb4_if_hwdata[DMA_REQFIELD_RTILE_WIDTH-1:0], ahb4_if_hwdata[DMA_REQFIELD_RADDR_WIDTH-1:0], ahb4_if_hwdata[0]};
 
-  assign if_write_pos   = ahb4_if_haddr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
-  assign if_write_en    = ahb4_if_hmastlock & ahb4_if_hsel & ahb4_if_hwrite;
+  assign if_write_pos   = haddr_r[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
+  assign if_write_en    = hvalid_r & hwrite_r;
 
-  assign if_valid_pos   = ahb4_if_haddr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
-  assign if_valid_en    = ahb4_if_hmastlock & ahb4_if_hsel & (ahb4_if_haddr[4:0] == 5'h14) & ahb4_if_hwrite;
-  assign if_validrd_en  = ahb4_if_hmastlock & ahb4_if_hsel & (ahb4_if_haddr[4:0] == 5'h14) & ~ahb4_if_hwrite;
-  assign if_valid_set   = ahb4_if_hwrite | (~ahb4_if_hwrite & ~done[if_valid_pos]);
-
-  assign ahb4_if_hready = ahb4_if_hmastlock & ahb4_if_hsel;
+  assign if_valid_pos   = haddr_r[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
+  assign if_valid_en    = hvalid_r & (haddr_r[4:0] == 5'h14) & hwrite_r;
+  assign if_validrd_en  = hvalid_r & (haddr_r[4:0] == 5'h14) & ~hwrite_r;
+  assign if_valid_set   = hwrite_r | (~hwrite_r & ~done[if_valid_pos]);
 
   always @(*) begin
-    if (ahb4_if_haddr[4:0] == 5'h14) begin
-      ahb4_if_hrdata = {31'h0, done[if_valid_pos]};
+    ahb4_if_hrdata = {DATA_WIDTH{1'b0}};
+    if (hvalid_r && !hwrite_r && (haddr_r[4:0] == 5'h14)) begin
+      ahb4_if_hrdata = {{(DATA_WIDTH - 1) {1'b0}}, done[if_valid_pos]};
     end
   end
 
   // This assumes, that mask and address match
   generate
-    for (i = 0; i < DMA_REQMASK_WIDTH; i = i + 1) begin
-      assign if_write_select[i] = (ahb4_if_haddr[4:2] == i);
+    for (i = 0; i < DMA_REQMASK_WIDTH; i = i + 1) begin : gen_write_select
+      assign if_write_select[i] = (haddr_r[4:2] == i);
     end
   endgenerate
 endmodule

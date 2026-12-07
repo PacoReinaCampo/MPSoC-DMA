@@ -1,0 +1,71 @@
+////////////////////////////////////////////////////////////////////////////////
+//                                            __ _      _     _               //
+//                                           / _(_)    | |   | |              //
+//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |              //
+//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |              //
+//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |              //
+//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|              //
+//                  | |                                                       //
+//                  |_|                                                       //
+//                                                                            //
+//                                                                            //
+//              MPSoC-NoC Verification Template                               //
+//              Tasks BFM Testbench                                           //
+//              openMSP430 BackBone Bus Interface                             //
+//                                                                            //
+////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2022-2025 by the author(s)
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+//
+////////////////////////////////////////////////////////////////////////////////
+// Author(s):
+//   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+
+`include "peripheral_model.sv"
+
+import peripheral_bb_pkg::*;
+
+module peripheral_testbench;
+  bit mclk;
+
+  always #5 mclk = ~mclk;
+
+  peripheral_design_if vif (mclk);
+
+  peripheral_design #(
+    .BASE_ADDR(BB_BASE_ADDR)
+  ) dut (
+    .per_dout(vif.per_dout),
+    .mclk    (vif.mclk),
+    .per_addr(vif.per_addr),
+    .per_din (vif.per_din),
+    .per_en  (vif.per_en),
+    .per_we  (vif.per_we),
+    .puc_rst (vif.puc_rst)
+  );
+
+  initial begin
+    $dumpfile("dump.vcd");
+    $dumpvars(0, peripheral_testbench);
+    vif.run();
+    $display("Peripheral tasks BB template PASS");
+    $finish;
+  end
+endmodule

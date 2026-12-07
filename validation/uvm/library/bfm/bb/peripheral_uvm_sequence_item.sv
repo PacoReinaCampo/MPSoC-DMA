@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Sequence Item Class                                   //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,37 +38,27 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_bb_pkg::*;
-
 class peripheral_uvm_sequence_item extends uvm_sequence_item;
-  // Global Signals
-  bit               rst;  // Asynchronous reset active low
+  rand bit [13:0] addr;
+  rand bit [15:0] wdata;
+  rand bit [1:0] strb;
+  bit                 is_write;
+  bit      [15:0] rdata;
+  bit                 err;
 
-  rand bit [AW-1:0] addr;  // RAM address
-  bit      [DW-1:0] dout;  // RAM data input
-  rand bit [DW-1:0] din;   // RAM data output
-  bit               cen;   // RAM chip enable (low active)
-  bit      [   1:0] wen;   // RAM write enable (low active)
-
-  // Constructor
   function new(string name = "peripheral_uvm_sequence_item");
     super.new(name);
   endfunction
 
-  // Utility and Field declarations
   `uvm_object_utils_begin(peripheral_uvm_sequence_item)
-
-  `uvm_field_int(rst, UVM_ALL_ON)  // Asynchronous reset active low
-
-  `uvm_field_int(addr, UVM_ALL_ON)  // RAM address
-  `uvm_field_int(dout, UVM_ALL_ON)  // RAM data input
-  `uvm_field_int(din, UVM_ALL_ON)   // RAM data output
-  `uvm_field_int(cen, UVM_ALL_ON)   // RAM chip enable (low active)
-  `uvm_field_int(wen, UVM_ALL_ON)   // RAM write enable (low active)
-
+    `uvm_field_int(addr,     UVM_ALL_ON)
+    `uvm_field_int(wdata,    UVM_ALL_ON)
+    `uvm_field_int(strb,     UVM_ALL_ON)
+    `uvm_field_int(is_write, UVM_ALL_ON)
+    `uvm_field_int(rdata,    UVM_ALL_ON)
+    `uvm_field_int(err,      UVM_ALL_ON)
   `uvm_object_utils_end
 
-  // Constraints
-  constraint addr_c {addr inside {[32'h00000000 : 32'hFFFFFFFF]};}
-  constraint din_c {din inside {[32'h00000000 : 32'hFFFFFFFF]};}
+  constraint addr_c { addr inside {[BB_BASE_WORD : BB_BASE_WORD + 14'd3]}; }
+  constraint strb_c { strb != '0; }
 endclass

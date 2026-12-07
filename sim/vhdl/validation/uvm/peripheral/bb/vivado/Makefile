@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -45,10 +45,11 @@
 all: build simulate
 
 build:
-	xvlog -sv -prj system.prj -L uvm
+	xelab peripheral_uvm_testbench -prj system.prj -timescale 1ns/1ps -L uvm
 
 simulate:
-	xelab peripheral_uvm_testbench -relax -s top -timescale 1ns/1ps
+	xelab peripheral_uvm_testbench -prj system.prj -relax -s top -timescale 1ns/1ps -L uvm
 	xsim top -testplusarg UVM_TESTNAME=peripheral_uvm_test -testplusarg UVM_VERBOSITY=UVM_LOW -runall
+
 clean:
-	rm -rf *.dir *.jou *.log *.pb *.vcd
+	rm -rf *.dir *.jou *.log *.pb *.vcd .Xil

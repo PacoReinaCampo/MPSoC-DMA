@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              Classes Peripheral Interface                  //
+//              AMBA4 AHB-Lite Bus Interface                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,59 +39,80 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 interface peripheral_design_if (
-  input logic aclk
+  input logic hclk
 );
+  logic        hresetn;
+  logic        hsel;
+  logic [31:0] haddr;
+  logic [31:0] hwdata;
+  logic        hwrite;
+  logic [ 2:0] hsize;
+  logic [ 2:0] hburst;
+  logic [ 3:0] hprot;
+  logic [ 1:0] htrans;
+  logic        hmastlock;
+  logic [31:0] hrdata;
+  logic        hready;
+  logic        hresp;
 
-  // Global Signals
-  logic        aresetn; // Active LOW
+  task automatic reset_bus;
+    hresetn   = 1'b0;
+    hsel      = 1'b0;
+    haddr     = 32'h0;
+    hwdata    = 32'h0;
+    hwrite    = 1'b0;
+    hsize     = 3'b010;
+    hburst    = 3'b000;
+    hprot     = 4'b0011;
+    htrans    = 2'b00;
+    hmastlock = 1'b0;
+    repeat (3) @(negedge hclk);
+    hresetn = 1'b1;
+    @(negedge hclk);
+  endtask
 
-  // Write Address Channel
-  logic [ 3:0] awid;     // Address Write ID
-  logic [31:0] awadr;    // Write Address
-  logic [ 3:0] awlen;    // Burst Length
-  logic [ 2:0] awsize;   // Burst Size
-  logic [ 1:0] awburst;  // Burst Type
-  logic [ 1:0] awlock;   // Lock Type
-  logic [ 3:0] awcache;  // Cache Type
-  logic [ 2:0] awprot;   // Protection Type
-  logic        awvalid;  // Write Address Valid
-  logic        awready;  // Write Address Ready
+  task automatic bus_write(input logic [31:0] addr, input logic [31:0] data, output bit err);
+    @(negedge hclk);
+    hsel   = 1'b1;
+    haddr  = addr;
+    hwrite = 1'b1;
+    htrans = 2'b10;
+    @(posedge hclk);
+    @(negedge hclk);
+    hsel   = 1'b0;
+    htrans = 2'b00;
+    hwdata = data;
+    @(posedge hclk);
+    #1;
+    err = hresp;
+    @(negedge hclk);
+    hwrite = 1'b0;
+  endtask
 
-  // Write Data Channel
-  logic [ 3:0] wid;     // Write ID
-  logic [31:0] wrdata;  // Write Data
-  logic [ 3:0] wstrb;   // Write Strobes
-  logic        wlast;   // Write Last
-  logic        wvalid;  // Write Valid
-  logic        wready;  // Write Ready
+  task automatic bus_read(input logic [31:0] addr, output logic [31:0] data, output bit err);
+    @(negedge hclk);
+    hsel   = 1'b1;
+    haddr  = addr;
+    hwrite = 1'b0;
+    htrans = 2'b10;
+    @(posedge hclk);
+    @(negedge hclk);
+    hsel   = 1'b0;
+    htrans = 2'b00;
+    @(posedge hclk);
+    #1;
+    data = hrdata;
+    err  = hresp;
+  endtask
 
-  // Write Response CHannel
-  logic [3:0] bid;     // Response ID
-  logic [1:0] bresp;   // Write Response
-  logic       bvalid;  // Write Response Valid
-  logic       bready;  // Response Ready
-
-  // Read Address Channel
-  logic [ 3:0] arid;     // Read Address ID
-  logic [31:0] araddr;   // Read Address
-  logic [ 3:0] arlen;    // Burst Length
-  logic [ 2:0] arsize;   // Burst Size
-  logic [ 1:0] arlock;   // Lock Type
-  logic [ 3:0] arcache;  // Cache Type
-  logic [ 2:0] arprot;   // Protection Type
-  logic        arvalid;  // Read Address Valid
-  logic        arready;  // Read Address Ready
-
-  // Read Data Channel
-  logic [ 3:0] rid;     // Read ID
-  logic [31:0] rdata;   // Read Data
-  logic [ 1:0] rresp;   // Read Response
-  logic        rlast;   // Read Last
-  logic        rvalid;  // Read Valid
-  logic        rready;  // Read Ready
-
-  // clocking driver_cb @(posedge CLK);
-  //   default input #1 output #1;
-  // endclocking
-
+  task automatic poll_done(input logic [31:0] addr, output logic [31:0] data, output bit err);
+    int poll;
+    data = 32'h0;
+    err  = 1'b0;
+    for (poll = 0; poll < 256; poll++) begin
+      bus_read(addr, data, err);
+      if (data[0] === 1'b1) return;
+    end
+    $fatal(1, "AHB4 DMA poll timeout at %h", addr);
+  endtask
 endinterface

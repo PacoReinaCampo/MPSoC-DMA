@@ -9,14 +9,14 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              Peripheral for MPSoC                                             ##
-##              Multi-Processor System on Chip                                   ##
+##              MPSoC-UART CPU                                                   ##
+##              Simulation Test Makefile                                         ##
 ##                                                                               ##
 ###################################################################################
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2018-2019 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -38,7 +38,7 @@
 ##                                                                               ##
 ## ============================================================================= ##
 ## Author(s):                                                                    ##
-##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
+##   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>               ##
 ##                                                                               ##
 ###################################################################################
 
@@ -48,8 +48,8 @@ build:
 	xvlog -prj system.prj
 
 simulate:
-	xelab peripheral_bfm_testbench
-	xsim -R peripheral_bfm_testbench
+	xelab peripheral_testbench
+	xsim -R peripheral_testbench
 
 clean:
 	rm -rf *.dir *.jou *.log *.pb *.vcd .Xil

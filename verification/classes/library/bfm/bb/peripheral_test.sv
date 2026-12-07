@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Test Module                                       //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,44 +38,26 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_transaction.sv"
-`include "peripheral_generator.sv"
-`include "peripheral_driver.sv"
-`include "peripheral_monitor.sv"
-`include "peripheral_scoreboard.sv"
-`include "peripheral_agent.sv"
-`include "peripheral_environment.sv"
-
-program peripheral_test (
-  // Interface instantiation
+module peripheral_test (
   peripheral_design_if vif
 );
-
-  // Environment method instantiation
   peripheral_environment environment;
 
   initial begin
-    // Create environment method
     environment = new(vif);
-
     apply_reset();
-
-    environment.agent.generator.count = 5;
-
+    environment.agent.generator.count = 8;
     environment.run();
   end
 
   task apply_reset();
-    // Global Signals
-    vif.rst <= 0;  // Active LOW
-
-    vif.addr <= 0;
-    vif.din  <= 0;
-    vif.cen  <= 1;
-    vif.wen  <= 0;
-
-    repeat (5) @(posedge vif.mclk);
-
-    vif.rst <= 1;  // Inactive HIGH
+    vif.puc_rst  = 1'b1;
+    vif.per_addr = '0;
+    vif.per_din  = '0;
+    vif.per_en   = 1'b0;
+    vif.per_we   = 2'b00;
+    repeat (3) @(negedge vif.mclk);
+    vif.puc_rst  = 1'b0;
+    @(negedge vif.mclk);
   endtask
-endprogram
+endmodule

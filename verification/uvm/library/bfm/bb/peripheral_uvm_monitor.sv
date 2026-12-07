@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Monitor Class                                         //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,74 +39,35 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_monitor extends uvm_monitor;
-  // Virtual Interface
+  `uvm_component_utils(peripheral_uvm_monitor)
   virtual peripheral_design_if vif;
-
-  // UVM analysis port
   uvm_analysis_port #(peripheral_uvm_sequence_item) item_collect_port;
 
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item monitor_item;
-
-  // Utility declaration
-  `uvm_component_utils(peripheral_uvm_monitor)
-
-  // Constructor
   function new(string name = "monitor", uvm_component parent = null);
     super.new(name, parent);
     item_collect_port = new("item_collect_port", this);
-    monitor_item      = new();
   endfunction
 
-  // Build phase
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
-    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif)) begin
-      `uvm_fatal(get_type_name(), "Not set at top level");
-    end
+    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
+      `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
-  // Run phase
   task run_phase(uvm_phase phase);
+    peripheral_uvm_sequence_item obs;
     forever begin
-      // Single Write Transaction
-      write_phase_single();
-
-      // Single Read Transaction
-      read_phase_single();
-
-      item_collect_port.write(monitor_item);
-    end
-  endtask
-
-  // Task: Single Write Transaction
-  task write_phase_single;
-    begin
       @(posedge vif.mclk);
-
-      monitor_item.addr <= vif.addr;
-      monitor_item.din  <= vif.din;
-      monitor_item.dout <= vif.dout;
-      monitor_item.cen  <= vif.cen;
-      monitor_item.wen  <= vif.wen;
-
-      @(posedge vif.mclk);
-      monitor_item.cen  <= vif.cen;
-    end
-  endtask
-
-  // Task: Single Read Transaction
-  task read_phase_single;
-    begin
-      @(posedge vif.mclk);
-      monitor_item.addr <= vif.addr;
-      monitor_item.din  <= vif.din;
-      monitor_item.dout <= vif.dout;
-      monitor_item.cen  <= vif.cen;
-      monitor_item.wen  <= vif.wen;
-
-      @(posedge vif.mclk);
-      monitor_item.cen  <= vif.cen;
+      if (!vif.puc_rst && vif.per_en) begin
+        obs = peripheral_uvm_sequence_item::type_id::create("obs");
+        obs.addr     = vif.per_addr;
+        obs.is_write = (|vif.per_we);
+        obs.strb     = vif.per_we;
+        obs.wdata    = vif.per_din;
+        obs.rdata    = vif.per_dout;
+        obs.err      = 1'b0;
+        item_collect_port.write(obs);
+      end
     end
   endtask
 endclass

@@ -50,9 +50,9 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_target_wb is
   generic (
-    ADDR_WIDTH  : integer := 64;
-    DATA_WIDTH  : integer := 64;
-    FLIT_WIDTH  : integer := FLIT_WIDTH;
+    ADDR_WIDTH  : integer := 32;
+    DATA_WIDTH  : integer := 32;
+    FLIT_WIDTH  : integer := 34;
     STATE_WIDTH : integer := 4;
 
     STATE_IDLE         : std_logic_vector(3 downto 0) := "0000";
@@ -66,7 +66,7 @@ entity peripheral_dma_target_wb is
     STATE_R2L_DATA     : std_logic_vector(3 downto 0) := "1000";
 
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16
     );
@@ -108,7 +108,7 @@ architecture rtl of peripheral_dma_target_wb is
       DATA_WIDTH : integer   := 32;
       FLIT_WIDTH : integer   := 34;
       FIFO_DEPTH : integer   := 16;
-      SIZE_WIDTH : integer   := integer(log2(real(17)));
+      SIZE_WIDTH : integer   := integer(ceil(log2(real(17))));
       READY      : std_logic := '0';
       BUSY       : std_logic := '1'
       );
@@ -181,8 +181,8 @@ architecture rtl of peripheral_dma_target_wb is
   signal nxt_noc_resp_packet_wsize : std_logic_vector(4 downto 0);
 
   -- TO-DO: correct define!
-  signal resp_wsize        : std_logic_vector(DMA_RESPFIELD_SIZE_WIDTH-3 downto 0);
-  signal nxt_resp_wsize    : std_logic_vector(DMA_RESPFIELD_SIZE_WIDTH-3 downto 0);
+  signal resp_wsize        : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
+  signal nxt_resp_wsize    : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
   signal wb_resp_count     : std_logic_vector(DMA_RESPFIELD_SIZE_WIDTH-3 downto 0);
   signal nxt_wb_resp_count : std_logic_vector(DMA_RESPFIELD_SIZE_WIDTH-3 downto 0);
 
@@ -211,12 +211,12 @@ architecture rtl of peripheral_dma_target_wb is
   function reduce_nor (
     reduce_nor_in : std_logic_vector
     ) return std_logic is
-    variable reduce_nor_out : std_logic := '0';
+    variable reduce_or_out : std_logic := '0';
   begin
     for i in reduce_nor_in'range loop
-      reduce_nor_out := reduce_nor_out nor reduce_nor_in(i);
+      reduce_or_out := reduce_or_out or reduce_nor_in(i);
     end loop;
-    return reduce_nor_out;
+    return not reduce_or_out;
   end reduce_nor;
 
 begin
@@ -319,7 +319,7 @@ begin
   wb_sel_o <= X"f";
 
   -- The data of the payload flits
-  wb_dat_o <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
+  wb_dat_o <= std_logic_vector(resize(unsigned(buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB)), DATA_WIDTH));
 
   -- Assign stored (and incremented) address to wishbone interface
   wb_adr_o <= address;
@@ -327,7 +327,7 @@ begin
   -- FSM
 
   -- Next state, counting, control signals
-  processing_2 : process (state)
+  processing_2 : process (state, address, resp_wsize, end_of_request, src_address, src_tile, packet_id, wb_resp_count, noc_resp_packet_wcount, noc_resp_packet_wsize, wb_waiting, noc_resp_wcounter, buf_flit, buf_valid, buf_last_flit, wb_ack_i, noc_out_ready, data_fifo_valid, data_fifo_out, data_fifo_ready)
   begin
     -- Default values are old values
     nxt_address                <= address;
@@ -358,7 +358,7 @@ begin
         buf_ready             <= '1';
         nxt_end_of_request    <= buf_flit(PACKET_REQ_LAST);
         nxt_src_tile          <= buf_flit(SOURCE_MSB downto SOURCE_LSB);
-        nxt_resp_wsize        <= buf_flit(SIZE_MSB-20 downto SIZE_LSB);
+        nxt_resp_wsize        <= buf_flit(SIZE_MSB-2 downto SIZE_LSB);
         nxt_packet_id         <= buf_flit(PACKET_ID_MSB downto PACKET_ID_LSB);
         nxt_noc_resp_wcounter <= (others => '0');
         nxt_wb_resp_count     <= std_logic_vector(to_unsigned(1, DMA_RESPFIELD_SIZE_WIDTH-2));
@@ -378,7 +378,7 @@ begin
       -- L2R-handling
       when "0001" =>
         buf_ready   <= '1';
-        nxt_address <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
+        nxt_address <= std_logic_vector(resize(unsigned(buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB)), ADDR_WIDTH));
         if (buf_valid = '1') then
           nxt_state <= STATE_L2R_DATA;
         else
@@ -426,7 +426,7 @@ begin
       -- R2L handling
       when "0100" =>
         buf_ready   <= '1';
-        nxt_address <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
+        nxt_address <= std_logic_vector(resize(unsigned(buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB)), ADDR_WIDTH));
         if (buf_valid = '1') then
           nxt_state <= STATE_R2L_GETRADDR;
         else
@@ -434,7 +434,7 @@ begin
         end if;
       when "0101" =>
         buf_ready       <= '1';
-        nxt_src_address <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
+        nxt_src_address <= std_logic_vector(resize(unsigned(buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB)), ADDR_WIDTH));
         if (buf_valid = '1') then
           nxt_state <= STATE_R2L_GENHDR;
         else
@@ -459,9 +459,9 @@ begin
           -- count is the current transfer number
           nxt_noc_resp_packet_wcount             <= std_logic_vector(to_unsigned(1, 5));
         else  -- This is the last packet in the respuest
-          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(unsigned(resp_wsize)-unsigned(noc_resp_wcounter));
+          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(resize(unsigned(resp_wsize), SIZE_WIDTH)-unsigned(noc_resp_wcounter));
           noc_out_flit(PACKET_RESP_LAST)         <= '1';
-          nxt_noc_resp_packet_wsize              <= std_logic_vector(unsigned(resp_wsize(4 downto 0))-unsigned(noc_resp_wcounter(4 downto 0)));
+          nxt_noc_resp_packet_wsize              <= std_logic_vector(resize(unsigned(resp_wsize)-unsigned(noc_resp_wcounter), 5));
           -- count is the current transfer number
           nxt_noc_resp_packet_wcount             <= std_logic_vector(to_unsigned(1, 5));
         end if;
@@ -476,7 +476,7 @@ begin
       when "0111" =>
         noc_sgn_valid                                          <= '1';
         noc_out_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB)       <= FLIT_TYPE_PAYLOAD;
-        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= std_logic_vector(unsigned(src_address)+(unsigned(noc_resp_wcounter) sll 2));
+        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= std_logic_vector(resize(unsigned(src_address)+(resize(unsigned(noc_resp_wcounter), ADDR_WIDTH) sll 2), FLIT_CONTENT_WIDTH));
         if (noc_out_ready = '1') then
           nxt_state <= STATE_R2L_DATA;
         else
@@ -487,11 +487,11 @@ begin
         -- NOC-handling
         -- transfer data to noc if available
         noc_sgn_valid                                          <= data_fifo_valid;
-        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= data_fifo_out;
+        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= std_logic_vector(resize(unsigned(data_fifo_out), FLIT_CONTENT_WIDTH));
         -- TO-DO: Rearange ifs
         if (noc_resp_packet_wcount = noc_resp_packet_wsize) then
           noc_out_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB) <= FLIT_TYPE_LAST;
-          if (noc_sgn_valid = '1' and noc_out_ready = '1') then
+          if (data_fifo_valid = '1' and noc_out_ready = '1') then
             data_fifo_pop <= '1';
             if ((unsigned(noc_resp_wcounter)+to_unsigned(NOC_PACKET_SIZE-2, SIZE_WIDTH)) < unsigned(resp_wsize)) then
               -- Only (NOC_PACKET_SIZE -2) flits are availabel for the payload,
@@ -508,7 +508,7 @@ begin
           end if;
         else                            -- not LAST
           noc_out_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB) <= FLIT_TYPE_PAYLOAD;
-          if (noc_sgn_valid = '1' and noc_out_ready = '1') then
+          if (data_fifo_valid = '1' and noc_out_ready = '1') then
             data_fifo_pop              <= '1';
             nxt_noc_resp_packet_wcount <= std_logic_vector(unsigned(noc_resp_packet_wcount)+to_unsigned(1, 5));
           end if;
@@ -525,24 +525,25 @@ begin
           else
             nxt_wb_waiting <= '1';
           end if;
-        -- not wb_waiting
-        -- Signal cycle and strobe. We do bursts, but don't insert
-        -- wait states, so both of them are always equal.
-        elsif ((noc_resp_packet_wcount = noc_resp_packet_wsize) and noc_sgn_valid = '1' and noc_out_ready = '1') then
-          wb_stb_o <= '0';
-          wb_cyc_o <= '0';
-        else
-          wb_stb_o <= '1';
-          wb_cyc_o <= '1';
+        else                            -- not wb_waiting
+          -- Signal cycle and strobe. We do bursts, but don't insert
+          -- wait states, so both of them are always equal.
+          if ((noc_resp_packet_wcount = noc_resp_packet_wsize) and data_fifo_valid = '1' and noc_out_ready = '1') then
+            wb_stb_o <= '0';
+            wb_cyc_o <= '0';
+          else
+            wb_stb_o <= '1';
+            wb_cyc_o <= '1';
+          end if;
           -- TO-DO: why not generate address from the base address + counter<<2?
-          if ((data_fifo_ready = '0') or (wb_resp_count = resp_wsize)) then
+          if ((data_fifo_ready = '0') or (unsigned(wb_resp_count) = unsigned(resp_wsize))) then
             wb_cti_o <= "111";
           else
             wb_cti_o <= "111";
           end if;
           if (wb_ack_i = '1') then
             -- When this was successfull..
-            if ((data_fifo_ready = '0') or (wb_resp_count = resp_wsize)) then
+            if ((data_fifo_ready = '0') or (unsigned(wb_resp_count) = unsigned(resp_wsize))) then
               nxt_wb_waiting <= '1';
             else
               nxt_wb_waiting <= '0';

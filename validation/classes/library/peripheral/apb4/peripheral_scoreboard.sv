@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              Classes Peripheral Scoreboard                 //
+//              AMBA4 APB4 Bus Interface                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,31 +39,26 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_scoreboard;
-  int compare_cnt;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
+  int checked;
+  int expected_total;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard);
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, int expected_total = 16);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    this.expected_total        = expected_total;
+    this.checked               = 0;
   endfunction
 
-  task run;
-    forever begin
-      // Transaction method instantiation
-      peripheral_transaction transaction;
-
-      // Create transaction method
-      transaction = new();
-
-      monitor_to_scoreboard.get(transaction);
-
-      if (transaction.rdata !== transaction.wrdata) begin
-        $display("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
-      end else begin
-        $display("Matched: Read = 0x%04x; Expected = 0x%04x", transaction.rdata, transaction.wrdata);
-      end
-      compare_cnt++;
+  task run();
+    peripheral_transaction tr;
+    while (checked < expected_total) begin
+      monitor_to_scoreboard.get(tr);
+      if (tr.err)
+        $fatal(1, "APB4 DMA unexpected bus error at %h", tr.addr);
+      if (tr.check_data && tr.rdata !== tr.expected)
+        $fatal(1, "APB4 DMA mismatch at %h: got %h, expected %h", tr.addr, tr.rdata, tr.expected);
+      checked++;
     end
+    $display("APB4 DMA classes verification PASS (%0d transactions)", checked);
   endtask
 endclass

@@ -40,6 +40,7 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 import peripheral_dma_pkg::*;
+import peripheral_ahb4_pkg::*;
 
 module peripheral_dma_initiator_nocres_ahb4 #(
   parameter ADDR_WIDTH = 32,
@@ -52,12 +53,13 @@ module peripheral_dma_initiator_nocres_ahb4 #(
 
   parameter NOC_PACKET_SIZE = 16,
 
-  parameter STATE_WIDTH = 2,
+  parameter STATE_WIDTH = 3,
 
-  parameter STATE_IDLE     = 2'b00,
-  parameter STATE_GET_ADDR = 2'b01,
-  parameter STATE_DATA     = 2'b10,
-  parameter STATE_GET_SIZE = 2'b11
+  parameter STATE_IDLE      = 3'b000,
+  parameter STATE_GET_ADDR  = 3'b001,
+  parameter STATE_DATA_ADDR = 3'b010,
+  parameter STATE_GET_SIZE  = 3'b011,
+  parameter STATE_DATA      = 3'b100
 ) (
   input clk,
   input rst,
@@ -66,18 +68,20 @@ module peripheral_dma_initiator_nocres_ahb4 #(
   input                   noc_in_valid,
   output                  noc_in_ready,
 
-  // Wishbone interface for L2R data fetch
+  // AHB-Lite interface for R2L data store
   output reg                  ahb4_hsel,
   output     [ADDR_WIDTH-1:0] ahb4_haddr,
-  output     [ADDR_WIDTH-1:0] ahb4_hwdata,
+  output     [DATA_WIDTH-1:0] ahb4_hwdata,
   output reg                  ahb4_hwrite,
-  output reg [           2:0] ahb4_hburst,
+  output     [           2:0] ahb4_hsize,
+  output     [           2:0] ahb4_hburst,
   output     [           3:0] ahb4_hprot,
   output reg [           1:0] ahb4_htrans,
-  output reg                  ahb4_hmastlock,
+  output                      ahb4_hmastlock,
 
-  input [ADDR_WIDTH-1:0] ahb4_hrdata,
+  input [DATA_WIDTH-1:0] ahb4_hrdata,
   input                  ahb4_hready,
+  input                  ahb4_hresp,
 
   output reg [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output reg                              ctrl_done_en
@@ -97,9 +101,7 @@ module peripheral_dma_initiator_nocres_ahb4 #(
   reg  [TABLE_ENTRIES_PTRWIDTH-1:0] resp_id;
   reg  [TABLE_ENTRIES_PTRWIDTH-1:0] nxt_resp_id;
 
-  // There is a buffer between the NoC input and the wishbone
-  // handling by the state machine. Those are the connection signals
-  // from buffer to wishbone
+  // Buffer between the NoC input and the AHB-Lite interface
   wire [            FLIT_WIDTH-1:0] buf_flit;
   wire                              buf_valid;
   reg                               buf_ready;
@@ -130,23 +132,21 @@ module peripheral_dma_initiator_nocres_ahb4 #(
   );
 
   // Is this the last flit of a packet?
-  assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
+  assign buf_last_flit  = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
 
-  assign ahb4_haddr    = resp_address;  // alias
+  assign ahb4_haddr     = resp_address;
+  assign ahb4_hwdata    = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
+  assign ahb4_hsize     = HSIZE_WORD;
+  assign ahb4_hburst    = HBURST_SINGLE;
+  assign ahb4_hprot     = HPROT_DATA | HPROT_PRIVILEGED;
+  assign ahb4_hmastlock = 1'b0;
 
-  assign ahb4_hwdata   = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
-
-  // We only do word transfers
-  assign ahb4_hprot    = 4'hf;
-
-  // Next state, wishbone combinatorial signals and counting
+  // Next state, AHB-Lite combinatorial signals and counting
   always @(*) begin
     // Signal defaults
     ahb4_hsel                   = 1'b0;
-    ahb4_hmastlock              = 1'b0;
     ahb4_hwrite                 = 1'b0;
-    ahb4_htrans                 = 2'b00;
-    ahb4_hburst                 = 3'b000;
+    ahb4_htrans                 = HTRANS_IDLE;
 
     ctrl_done_en                = 1'b0;
     ctrl_done_pos               = 0;
@@ -162,7 +162,7 @@ module peripheral_dma_initiator_nocres_ahb4 #(
       STATE_IDLE: begin
         buf_ready = 1'b1;
         if (buf_valid) begin
-          nxt_resp_id                 = buf_flit[PACKET_ID_MSB:PACKET_ID_LSB];
+          nxt_resp_id                 = buf_flit[PACKET_ID_LSB+TABLE_ENTRIES_PTRWIDTH-1:PACKET_ID_LSB];
           nxt_last_packet_of_response = buf_flit[PACKET_RESP_LAST];
           if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_L2R_RESP) begin
             nxt_state     = STATE_IDLE;
@@ -171,11 +171,9 @@ module peripheral_dma_initiator_nocres_ahb4 #(
           end else if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_R2L_RESP) begin
             nxt_state = STATE_GET_SIZE;
           end else begin
-            // now we have a problem...
-            // must not happen
             nxt_state = STATE_IDLE;
           end
-        end else begin  // if (buf_valid)
+        end else begin
           nxt_state = STATE_IDLE;
         end
       end
@@ -186,18 +184,24 @@ module peripheral_dma_initiator_nocres_ahb4 #(
       STATE_GET_ADDR: begin
         buf_ready        = 1'b1;
         nxt_resp_address = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
-        nxt_state        = STATE_DATA;
+        nxt_state        = STATE_DATA_ADDR;
+      end
+      STATE_DATA_ADDR: begin
+        // AHB-Lite Address Phase
+        ahb4_hsel   = 1'b1;
+        ahb4_hwrite = 1'b1;
+        ahb4_htrans = HTRANS_NONSEQ;
+        if (ahb4_hready) begin
+          nxt_state = STATE_DATA;
+        end else begin
+          nxt_state = STATE_DATA_ADDR;
+        end
       end
       STATE_DATA: begin
-        if (buf_last_flit) begin
-          ahb4_hburst = 3'b111;
-        end else begin
-          ahb4_hburst = 3'b010;
-        end
-        ahb4_htrans    = 2'b00;
-        ahb4_hmastlock = 1'b1;
-        ahb4_hsel      = 1'b1;
-        ahb4_hwrite    = 1'b1;
+        // AHB-Lite Data Phase
+        ahb4_hsel   = 1'b1;
+        ahb4_hwrite = 1'b1;
+        ahb4_htrans = HTRANS_IDLE;
         if (ahb4_hready) begin
           nxt_resp_address = resp_address + 4;
           buf_ready        = 1'b1;
@@ -208,7 +212,7 @@ module peripheral_dma_initiator_nocres_ahb4 #(
               ctrl_done_pos = resp_id;
             end
           end else begin
-            nxt_state = STATE_DATA;
+            nxt_state = STATE_DATA_ADDR;
           end
         end else begin
           buf_ready = 1'b0;

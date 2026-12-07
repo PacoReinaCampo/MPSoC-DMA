@@ -1,0 +1,3 @@
+sv work ../../../../../../../rtl/verilog/code/pkg/peripheral/bb/peripheral_bb_pkg.sv
+sv work ../../../../../../../validation/tasks/application/bfm/bb/peripheral_design.sv
+sv work ../../../../../../../validation/tasks/library/bfm/bb/peripheral_testbench.sv

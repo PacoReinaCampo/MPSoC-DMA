@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              TileLink UL Bus Interface                                     --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -46,26 +46,45 @@ use ieee.numeric_std.all;
 
 use work.vhdl_pkg.all;
 use work.peripheral_dma_pkg.all;
+use work.peripheral_tl_pkg.all;
 
 entity peripheral_dma_interface_tl is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH : integer := 32;
+    DATA_WIDTH : integer := 32;
+
     TABLE_ENTRIES          : integer := 4;
     TABLE_ENTRIES_PTRWIDTH : integer := 2;
-    TILEID                 : integer := 0
-    );
+
+    TILEID : integer := 0
+  );
   port (
     clk : in std_logic;
     rst : in std_logic;
 
-    biu_if_haddr     : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    biu_if_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    biu_if_hmastlock : in  std_logic;
-    biu_if_hsel      : in  std_logic;
-    biu_if_hwrite    : in  std_logic;
-    biu_if_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    biu_if_hready    : out std_logic;
+    -- TileLink UL Channel A (Slave Request)
+    tl_if_a_opcode  : in  std_logic_vector(2 downto 0);
+    tl_if_a_param   : in  std_logic_vector(2 downto 0);
+    tl_if_a_size    : in  std_logic_vector(TL_SZW-1 downto 0);
+    tl_if_a_source  : in  std_logic_vector(TL_SRCW-1 downto 0);
+    tl_if_a_address : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+    tl_if_a_mask    : in  std_logic_vector(TL_DBW-1 downto 0);
+    tl_if_a_data    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_if_a_corrupt : in  std_logic;
+    tl_if_a_valid   : in  std_logic;
+    tl_if_a_ready   : out std_logic;
+
+    -- TileLink UL Channel D (Slave Response)
+    tl_if_d_opcode  : out std_logic_vector(2 downto 0);
+    tl_if_d_param   : out std_logic_vector(2 downto 0);
+    tl_if_d_size    : out std_logic_vector(TL_SZW-1 downto 0);
+    tl_if_d_source  : out std_logic_vector(TL_SRCW-1 downto 0);
+    tl_if_d_sink    : out std_logic;
+    tl_if_d_denied  : out std_logic;
+    tl_if_d_data    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_if_d_corrupt : out std_logic;
+    tl_if_d_valid   : out std_logic;
+    tl_if_d_ready   : in  std_logic;
 
     if_write_req    : out std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
     if_write_pos    : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
@@ -79,7 +98,7 @@ entity peripheral_dma_interface_tl is
     if_validrd_en : out std_logic;
 
     done : in std_logic_vector(TABLE_ENTRIES-1 downto 0)
-    );
+  );
 end peripheral_dma_interface_tl;
 
 architecture rtl of peripheral_dma_interface_tl is
@@ -87,37 +106,89 @@ architecture rtl of peripheral_dma_interface_tl is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+
+  signal tl_if_a_ready_sgn : std_logic;
+  signal a_fire            : std_logic;
+  signal is_write          : std_logic;
+  signal is_read           : std_logic;
+
+  signal d_valid_r  : std_logic;
+  signal d_opcode_r : std_logic_vector(2 downto 0);
+  signal d_size_r   : std_logic_vector(TL_SZW-1 downto 0);
+  signal d_source_r : std_logic_vector(TL_SRCW-1 downto 0);
+  signal d_data_r   : std_logic_vector(DATA_WIDTH-1 downto 0);
+
   signal if_valid_pos_sgn : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  if_write_req <= ('0' & biu_if_hrdata(DMA_REQFIELD_LADDR_WIDTH-1 downto 0) &
-                   biu_if_hrdata(DMA_REQFIELD_SIZE_WIDTH-1 downto 0) &
-                   biu_if_hrdata(DMA_REQFIELD_RTILE_WIDTH-1 downto 0) &
-                   biu_if_hrdata(DMA_REQFIELD_RADDR_WIDTH-1 downto 0) & biu_if_hrdata(0));
 
-  if_write_pos <= biu_if_haddr(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
-  if_write_en  <= biu_if_hmastlock and biu_if_hsel and biu_if_hwrite;
+  tl_if_a_ready_sgn <= not d_valid_r;
+  tl_if_a_ready     <= tl_if_a_ready_sgn;
+  a_fire            <= tl_if_a_valid and tl_if_a_ready_sgn;
+  is_write          <= to_stdlogic(tl_if_a_opcode = TL_A_PUT_FULL_DATA) or to_stdlogic(tl_if_a_opcode = TL_A_PUT_PARTIAL_DATA);
+  is_read           <= to_stdlogic(tl_if_a_opcode = TL_A_GET);
 
-  if_valid_pos_sgn <= biu_if_haddr(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
-  if_valid_en      <= biu_if_hmastlock and biu_if_hsel and to_stdlogic(biu_if_haddr(4 downto 0) = "10100") and biu_if_hwrite;
-  if_validrd_en    <= biu_if_hmastlock and biu_if_hsel and to_stdlogic(biu_if_haddr(4 downto 0) = "10100") and not biu_if_hwrite;
-  if_valid_set     <= biu_if_hwrite or (not biu_if_hwrite and not done(to_integer(unsigned(if_valid_pos_sgn))));
+  if_write_req <= '0' & tl_if_a_data(DMA_REQFIELD_LADDR_WIDTH-1 downto 0) &
+                  tl_if_a_data(DMA_REQFIELD_SIZE_WIDTH-1 downto 0) &
+                  tl_if_a_data(DMA_REQFIELD_RTILE_WIDTH-1 downto 0) &
+                  tl_if_a_data(DMA_REQFIELD_RADDR_WIDTH-1 downto 0) &
+                  tl_if_a_data(0);
+
+  if_write_pos <= tl_if_a_address(TABLE_ENTRIES_PTRWIDTH+4 downto 5);
+  if_write_en  <= a_fire and is_write;
+
+  if_valid_pos_sgn <= tl_if_a_address(TABLE_ENTRIES_PTRWIDTH+4 downto 5);
   if_valid_pos     <= if_valid_pos_sgn;
+  if_valid_en      <= a_fire and is_write and to_stdlogic(tl_if_a_address(4 downto 0) = "10100");
+  if_validrd_en    <= a_fire and is_read and to_stdlogic(tl_if_a_address(4 downto 0) = "10100");
+  if_valid_set     <= is_write or (not is_write and not done(to_integer(unsigned(if_valid_pos_sgn))));
 
-  biu_if_hready <= biu_if_hmastlock and biu_if_hsel;
+  tl_if_d_opcode  <= d_opcode_r;
+  tl_if_d_param   <= "000";
+  tl_if_d_size    <= d_size_r;
+  tl_if_d_source  <= d_source_r;
+  tl_if_d_sink    <= '0';
+  tl_if_d_denied  <= '0';
+  tl_if_d_data    <= d_data_r;
+  tl_if_d_corrupt <= '0';
+  tl_if_d_valid   <= d_valid_r;
 
-  processing_0 : process (done, if_valid_pos_sgn)
+  processing_0 : process (clk)
   begin
-    if (biu_if_haddr(4 downto 0) = "10100") then
-      biu_if_hwdata <= ((DATA_WIDTH-1 downto 0 => '0') & done(to_integer(unsigned(if_valid_pos_sgn))));
+    if (rising_edge(clk)) then
+      if (rst = '1') then
+        d_valid_r  <= '0';
+        d_opcode_r <= TL_D_ACCESS_ACK;
+        d_size_r   <= TL_SIZE_WORD;
+        d_source_r <= (others => '0');
+        d_data_r   <= (others => '0');
+      else
+        if (a_fire = '1') then
+          d_valid_r <= '1';
+          if (is_write = '1') then
+            d_opcode_r <= TL_D_ACCESS_ACK;
+          else
+            d_opcode_r <= TL_D_ACCESS_ACK_DATA;
+          end if;
+          d_size_r   <= tl_if_a_size;
+          d_source_r <= tl_if_a_source;
+          if (is_read = '1' and tl_if_a_address(4 downto 0) = "10100") then
+            d_data_r <= (DATA_WIDTH-1 downto 1 => '0') & done(to_integer(unsigned(if_valid_pos_sgn)));
+          else
+            d_data_r <= (others => '0');
+          end if;
+        elsif (d_valid_r = '1' and tl_if_d_ready = '1') then
+          d_valid_r <= '0';
+        end if;
+      end if;
     end if;
   end process;
 
   -- This assumes, that mask and address match
   generating_0 : for i in 0 to DMA_REQMASK_WIDTH - 1 generate
-    if_write_select(i) <= to_stdlogic(unsigned(biu_if_haddr(4 downto 2)) = to_unsigned(i, 3));
+    if_write_select(i) <= to_stdlogic(tl_if_a_address(4 downto 2) = std_logic_vector(to_unsigned(i, 3)));
   end generate;
 end rtl;

@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Design Template                                       //
+//              AMBA4 AHB-Lite Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -40,201 +41,126 @@
 import peripheral_ahb4_pkg::*;
 
 module peripheral_design #(
-  parameter MEMORY_SIZE       = 0,    // Memory in Bytes
-  parameter MEMORY_DEPTH      = 256,  // Memory depth
-  parameter HADDR_SIZE        = 8,
-  parameter HDATA_SIZE        = 32,
-  parameter TECHNOLOGY        = "GENERIC",
-  parameter REGISTERED_OUTPUT = "NO"
+  parameter HADDR_WIDTH = 32,
+  parameter HDATA_WIDTH = 32,
+  parameter MEM_DEPTH   = 64
 ) (
-  input hresetn,
-  input hclk,
+  input  logic                   hclk,
+  input  logic                   hresetn,
 
-  // AHB Slave Interfaces (receive data from AHB Masters)
-  // AHB Masters connect to these ports
-  input                       hsel,
-  input      [HADDR_SIZE-1:0] haddr,
-  input      [HDATA_SIZE-1:0] hwdata,
-  output reg [HDATA_SIZE-1:0] hrdata,
-  input                       hwrite,
-  input      [           2:0] hsize,
-  input      [           2:0] hburst,
-  input      [           3:0] hprot,
-  input      [           1:0] htrans,
-  input                       hmastlock,
-  output reg                  hreadyout,
-  input                       hready,
-  output                      hresp
+  input  logic                   hsel,
+  input  logic [HADDR_WIDTH-1:0] haddr,
+  input  logic [            1:0] htrans,
+  input  logic                   hwrite,
+  input  logic [            2:0] hsize,
+  input  logic [            2:0] hburst,
+  input  logic [            3:0] hprot,
+  input  logic                   hmastlock,
+  input  logic [HDATA_WIDTH-1:0] hwdata,
+  input  logic                   hready,
+
+  output logic                   hreadyout,
+  output logic                   hresp,
+  output logic [HDATA_WIDTH-1:0] hrdata
 );
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Constants
-  //////////////////////////////////////////////////////////////////////////////
+  logic [HDATA_WIDTH-1:0] memory [0:MEM_DEPTH-1];
 
-  localparam BE_SIZE = (HADDR_SIZE + 7) / 8;
+  logic                   active_q;
+  logic                   write_q;
+  logic [HADDR_WIDTH-1:0] addr_q;
+  logic [            2:0] size_q;
+  logic                   err_phase_q;
 
-  localparam MEMORY_SIZE_DEPTH = 8 * MEMORY_SIZE / HDATA_SIZE;
-  localparam REAL_MEMORY_DEPTH = MEMORY_DEPTH > MEMORY_SIZE_DEPTH ? MEMORY_DEPTH : MEMORY_SIZE_DEPTH;
-  localparam MEMORY_ABITS = $clog2(REAL_MEMORY_DEPTH);
-  localparam MEMORY_ABITS_LSB = $clog2(BE_SIZE);
+  wire                    addr_req;
+  wire                    addr_oob;
+  wire  [            5:0] word_idx_in;
+  wire  [            5:0] word_idx_q;
 
-  //////////////////////////////////////////////////////////////////////////////
-  // Variables
-  //////////////////////////////////////////////////////////////////////////////
+  assign addr_req    = hsel && hready && (htrans == HTRANS_NONSEQ || htrans == HTRANS_SEQ);
+  assign addr_oob    = (haddr[HADDR_WIDTH-1:8] != '0);
+  assign word_idx_in = haddr[7:2];
+  assign word_idx_q  = addr_q[7:2];
 
-  genvar i;
+  integer i;
 
-  logic                  we;
-  logic [BE_SIZE   -1:0] be;
-  logic [HADDR_SIZE-1:0] waddr;
-  logic                  contention;
-  logic                  ready;
-
-  logic [HDATA_SIZE-1:0] dout;
-
-  // memory array
-  logic [HDATA_SIZE-1:0] memory_array[2**MEMORY_ABITS -1:0];
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Functions
-  //////////////////////////////////////////////////////////////////////////////
-
-  function [BE_SIZE-1:0] gen_be;
-    input [2:0] hsize;
-    input [HADDR_SIZE-1:0] haddr;
-
-    logic [127:0] full_be;
-    logic [  6:0] haddr_masked;
-    logic [  6:0] address_offset;
-
-    // get number of active lanes for a 1024bit databus (max width) for this hsize
-    case (hsize)
-      HSIZE_B1024: full_be = 128'hffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff;
-      HSIZE_B512:  full_be = 128'h0000_0000_0000_0000_ffff_ffff_ffff_ffff;
-      HSIZE_B256:  full_be = 128'h0000_0000_0000_0000_0000_0000_ffff_ffff;
-      HSIZE_B128:  full_be = 128'h0000_0000_0000_0000_0000_0000_0000_ffff;
-      HSIZE_DWORD: full_be = 128'h0000_0000_0000_0000_0000_0000_0000_00ff;
-      HSIZE_WORD:  full_be = 128'h0000_0000_0000_0000_0000_0000_0000_000f;
-      HSIZE_HWORD: full_be = 128'h0000_0000_0000_0000_0000_0000_0000_0003;
-      default:     full_be = 128'h0000_0000_0000_0000_0000_0000_0000_0001;
-    endcase
-
-    // What are the lesser bits in haddr?
-    case (HDATA_SIZE)
-      1024:    address_offset = 7'b111_1111;
-      0512:    address_offset = 7'b011_1111;
-      0256:    address_offset = 7'b001_1111;
-      0128:    address_offset = 7'b000_1111;
-      0064:    address_offset = 7'b000_0111;
-      0032:    address_offset = 7'b000_0011;
-      0016:    address_offset = 7'b000_0001;
-      default: address_offset = 7'b000_0000;
-    endcase
-
-    // generate masked address
-    haddr_masked = haddr & address_offset;
-
-    // create byte-enable
-    gen_be       = full_be[BE_SIZE-1:0] << haddr_masked;
-  endfunction  // gen_be
-
-  //////////////////////////////////////////////////////////////////////////////
-  // Body
-  //////////////////////////////////////////////////////////////////////////////
-
-  // generate internal write signal
-  // This causes read/write contention, which is handled by memory
-  always @(posedge hclk) begin
-    if (hready) begin
-      we <= hsel & hwrite & (htrans != HTRANS_BUSY) & (htrans != HTRANS_IDLE);
+  always @(posedge hclk or negedge hresetn) begin
+    if (!hresetn) begin
+      for (i = 0; i < MEM_DEPTH; i = i + 1) begin
+        memory[i] <= '0;
+      end
+      active_q    <= 1'b0;
+      write_q     <= 1'b0;
+      addr_q      <= '0;
+      size_q      <= HSIZE_WORD;
+      err_phase_q <= 1'b0;
+      hreadyout   <= 1'b1;
+      hresp       <= HRESP_OKAY;
+      hrdata      <= '0;
     end else begin
-      we <= 1'b0;
-    end
-  end
-
-  // decode Byte-Enables
-  always @(posedge hclk) begin
-    if (hready) begin
-      be <= gen_be(hsize, haddr);
-    end
-  end
-
-  // store write address
-  always @(posedge hclk) begin
-    if (hready) begin
-      waddr <= haddr;
-    end
-  end
-
-  // Is there read/write contention on the memory?
-  assign contention = (waddr[MEMORY_ABITS_LSB +: MEMORY_ABITS] == haddr[MEMORY_ABITS_LSB +: MEMORY_ABITS]) & we & hsel & hready & ~hwrite & (htrans != HTRANS_BUSY) & (htrans != HTRANS_IDLE);
-
-  // if all bytes were written contention is/can be handled by memory
-  // otherwise stall a cycle (forced by N3S)
-  // We could do an exception for N3S here, but this file should be technology agnostic
-  assign ready      = ~(contention & ~&be);
-
-  // Hookup Memory Wrapper
-  // Use two-port memory, due to pipelined AHB bus;
-  //   the actual write to memory is 1 cycle late, causing read/write overlap
-  // This assumes there are input registers on the memory
-
-  // write side
-  generate
-    for (i = 0; i < (HDATA_SIZE + 7) / 8; i = i + 1) begin : write
-      if (i * 8 + 8 > HDATA_SIZE) begin
-        always @(posedge hclk) begin
-          if (we && be[i]) begin
-            memory_array[waddr[MEMORY_ABITS_LSB+:MEMORY_ABITS]][HDATA_SIZE-1:i*8] <= hwdata[HDATA_SIZE-1:i*8];
-          end
-        end
+      // Two-cycle AHB-Lite error response second beat
+      if (err_phase_q) begin
+        err_phase_q <= 1'b0;
+        hreadyout   <= 1'b1;
+        hresp       <= HRESP_ERROR;
+        active_q    <= 1'b0;
       end else begin
-        always @(posedge hclk) begin
-          if (we && be[i]) begin
-            memory_array[haddr[MEMORY_ABITS_LSB+:MEMORY_ABITS]][i*8+:8] <= hwdata[i*8+:8];
+        // Complete previous data phase if it was a valid write
+        if (active_q && write_q && hready) begin
+          case (size_q)
+            HSIZE_BYTE: begin
+              case (addr_q[1:0])
+                2'b00: memory[word_idx_q][ 7: 0] <= hwdata[ 7: 0];
+                2'b01: memory[word_idx_q][15: 8] <= hwdata[15: 8];
+                2'b10: memory[word_idx_q][23:16] <= hwdata[23:16];
+                2'b11: memory[word_idx_q][31:24] <= hwdata[31:24];
+              endcase
+            end
+            HSIZE_HWORD: begin
+              if (addr_q[1]) begin
+                memory[word_idx_q][31:16] <= hwdata[31:16];
+              end else begin
+                memory[word_idx_q][15: 0] <= hwdata[15: 0];
+              end
+            end
+            default: begin
+              memory[word_idx_q] <= hwdata;
+            end
+          endcase
+        end
+
+        // Capture next address phase
+        if (addr_req) begin
+          if (addr_oob) begin
+            // First cycle of two-cycle AHB-Lite ERROR response
+            err_phase_q <= 1'b1;
+            hreadyout   <= 1'b0;
+            hresp       <= HRESP_ERROR;
+            active_q    <= 1'b0;
+            hrdata      <= '0;
+          end else begin
+            hreadyout <= 1'b1;
+            hresp     <= HRESP_OKAY;
+            active_q  <= 1'b1;
+            write_q   <= hwrite;
+            addr_q    <= haddr;
+            size_q    <= hsize;
+            if (!hwrite) begin
+              // Forward write-to-read same-address hazard in pipelined AHB
+              if (active_q && write_q && hready && (word_idx_q == word_idx_in)) begin
+                hrdata <= hwdata;
+              end else begin
+                hrdata <= memory[word_idx_in];
+              end
+            end
           end
+        end else if (hready) begin
+          active_q  <= 1'b0;
+          hreadyout <= 1'b1;
+          hresp     <= HRESP_OKAY;
         end
       end
     end
-  endgenerate
-
-  // read side
-
-  // per Altera's recommendations. Prevents bypass logic
-  always @(posedge hclk) begin
-    dout <= memory_array[waddr[MEMORY_ABITS_LSB+:MEMORY_ABITS]];
   end
 
-  // AHB bus response
-  assign hresp = HRESP_OKAY;  // always OK
-
-  generate
-    if (REGISTERED_OUTPUT == "NO") begin
-      always @(posedge hclk, negedge hresetn) begin
-        if (!hresetn) begin
-          hreadyout <= 1'b1;
-        end else begin
-          hreadyout <= ready;
-        end
-      end
-      always @* begin
-        hrdata = dout;
-      end
-    end else begin
-      always @(posedge hclk, negedge hresetn) begin
-        if (!hresetn) begin
-          hreadyout <= 1'b1;
-        end else if (htrans == HTRANS_NONSEQ && !hwrite) begin
-          hreadyout <= 1'b0;
-        end else begin
-          hreadyout <= 1'b1;
-        end
-      end
-      always @(posedge hclk) begin
-        if (hready) begin
-          hrdata <= dout;
-        end
-      end
-    end
-  endgenerate
 endmodule

@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              WishBone Bus Interface                                        --
+--              BackBone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -49,8 +49,8 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_interface_bb is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
     TABLE_ENTRIES_PTRWIDTH : integer := 2;
     TILEID                 : integer := 0
@@ -59,13 +59,11 @@ entity peripheral_dma_interface_bb is
     clk : in std_logic;
     rst : in std_logic;
 
-    wb_if_addr_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    wb_if_dat_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_if_cyc_i  : in  std_logic;
-    wb_if_stb_i  : in  std_logic;
-    wb_if_we_i   : in  std_logic;
-    wb_if_dat_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_if_ack_o  : out std_logic;
+    bb_if_addr_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+    bb_if_din_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    bb_if_en_i   : in  std_logic;
+    bb_if_we_i   : in  std_logic;
+    bb_if_dout_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
 
     if_write_req    : out std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
     if_write_pos    : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
@@ -89,30 +87,29 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
 
-  if_write_req <= ('0' & wb_if_dat_i(DMA_REQFIELD_LADDR_WIDTH-1 downto 0) &
-                   wb_if_dat_i(DMA_REQFIELD_SIZE_WIDTH-1 downto 0) &
-                   wb_if_dat_i(DMA_REQFIELD_RTILE_WIDTH-1 downto 0) &
-                   wb_if_dat_i(DMA_REQFIELD_RADDR_WIDTH-1 downto 0) & wb_if_dat_i(0));
+  if_write_req <= ('0' & bb_if_din_i(DMA_REQFIELD_LADDR_WIDTH-1 downto 0) &
+                   bb_if_din_i(DMA_REQFIELD_SIZE_WIDTH-1 downto 0) &
+                   bb_if_din_i(DMA_REQFIELD_RTILE_WIDTH-1 downto 0) &
+                   bb_if_din_i(DMA_REQFIELD_RADDR_WIDTH-1 downto 0) & bb_if_din_i(0));
 
-  if_write_pos <= wb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
-  if_write_en  <= wb_if_cyc_i and wb_if_stb_i and wb_if_we_i;
+  if_write_pos <= bb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
+  if_write_en  <= bb_if_en_i and bb_if_we_i;
 
-  if_valid_pos  <= wb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
-  if_valid_en   <= wb_if_cyc_i and wb_if_stb_i and to_stdlogic(wb_if_addr_i(4 downto 0) = "10100") and wb_if_we_i;
-  if_validrd_en <= wb_if_cyc_i and wb_if_stb_i and to_stdlogic(wb_if_addr_i(4 downto 0) = "10100") and not wb_if_we_i;
-  if_valid_set  <= wb_if_we_i or (not wb_if_we_i and not done(to_integer(unsigned(wb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5)))));
+  if_valid_pos  <= bb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
+  if_valid_en   <= bb_if_en_i and to_stdlogic(bb_if_addr_i(4 downto 0) = "10100") and bb_if_we_i;
+  if_validrd_en <= bb_if_en_i and to_stdlogic(bb_if_addr_i(4 downto 0) = "10100") and not bb_if_we_i;
+  if_valid_set  <= bb_if_we_i or (not bb_if_we_i and not done(to_integer(unsigned(bb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5)))));
 
-  wb_if_ack_o <= wb_if_cyc_i and wb_if_stb_i;
-
-  processing_0 : process (done, wb_if_addr_i)
+  processing_0 : process (done, bb_if_addr_i)
   begin
-    if (wb_if_addr_i(4 downto 0) = "10100") then
-      wb_if_dat_o <= ((DATA_WIDTH-1 downto 0 => '0') & done(to_integer(unsigned(wb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5)))));
+    bb_if_dout_o <= (others => '0');
+    if (bb_if_addr_i(4 downto 0) = "10100") then
+      bb_if_dout_o <= ((DATA_WIDTH-1 downto 1 => '0') & done(to_integer(unsigned(bb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5)))));
     end if;
   end process;
 
   -- This assumes, that mask and address match
   generating_0 : for i in 0 to DMA_REQMASK_WIDTH - 1 generate
-    if_write_select(i) <= to_stdlogic(unsigned(wb_if_addr_i(4 downto 2)) = to_unsigned(i, 3));
+    if_write_select(i) <= to_stdlogic(unsigned(bb_if_addr_i(4 downto 2)) = to_unsigned(i, 3));
   end generate;
 end rtl;

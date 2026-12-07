@@ -1,5 +1,5 @@
-ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/bb/peripheral_types_design.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/bb/peripheral_types_design_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/bb/peripheral_types_model.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/bb/peripheral_types_model_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/bb/peripheral_types_testbench.vhd
+set -e
+ghdl -a --std=08 ../../../../../../../rtl/vhdl/code/pkg/peripheral/bb/peripheral_bb_pkg.vhd
+ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/bb/peripheral_design.vhd
+ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/bb/peripheral_model.vhd
+ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/bb/peripheral_testbench.vhd

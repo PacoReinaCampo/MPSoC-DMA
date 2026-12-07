@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Test Module                                       //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,45 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_transaction.sv"
-`include "peripheral_generator.sv"
-`include "peripheral_driver.sv"
-`include "peripheral_monitor.sv"
-`include "peripheral_scoreboard.sv"
-`include "peripheral_agent.sv"
-`include "peripheral_environment.sv"
-
-program peripheral_test (
-  // Interface instantiation
+module peripheral_test (
   peripheral_design_if vif
 );
-
-  // Environment method instantiation
   peripheral_environment environment;
 
   initial begin
-    // Create environment method
     environment = new(vif);
-
     apply_reset();
-
-    environment.agent.generator.count = 5;
-
+    environment.agent.generator.count = 8;
     environment.run();
   end
 
   task apply_reset();
-    vif.presetn <= 1;  // Active HIGH
-
-    vif.paddr   = 0;
-    vif.pstrb   = 0;
-    vif.pwrite  = 0;
-    vif.psel    = 0;
-    vif.pwdata  = 0;
-    vif.penable = 0;
-
-    repeat (5) @(posedge vif.pclk);
-
-    vif.presetn <= 0;  // Inactive LOW
+    vif.presetn = 1'b0;
+    vif.paddr   = '0;
+    vif.pprot   = PPROT_NORMAL;
+    vif.psel    = 1'b0;
+    vif.penable = 1'b0;
+    vif.pwrite  = 1'b0;
+    vif.pwdata  = '0;
+    vif.pstrb   = '0;
+    repeat (3) @(negedge vif.pclk);
+    vif.presetn = 1'b1;
+    @(negedge vif.pclk);
   endtask
-endprogram
+endmodule

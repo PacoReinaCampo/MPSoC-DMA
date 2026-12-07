@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              UVM Peripheral Sequencer                      //
+//              WishBone B4 Bus Interface                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,16 +39,9 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_sequencer extends uvm_sequencer #(peripheral_uvm_sequence_item);
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_sequencer)
 
-  // Constructor
-  function new(string name = "sequencer", uvm_component parent = null);
+  function new(string name = "peripheral_uvm_sequencer", uvm_component parent = null);
     super.new(name, parent);
-  endfunction
-
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
   endfunction
 endclass

@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Monitor Class                                     //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,61 +39,28 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_monitor;
-  // Interface instantiation
   virtual peripheral_design_if vif;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard, virtual peripheral_design_if vif);
-    this.vif = vif;
-
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    this.vif = vif;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction obs;
     forever begin
-      // Transaction method instantiation
-      peripheral_transaction monitor_transaction;
-
-      // Create transaction method
-      monitor_transaction = new();
-
-      // Task: Write
       @(posedge vif.pclk);
-      monitor_transaction.paddr  = vif.paddr;
-      monitor_transaction.pwrite = vif.pwrite;
-      monitor_transaction.psel   = vif.psel;
-      monitor_transaction.pwdata = vif.pwdata;
-
-      @(posedge vif.pclk);
-      monitor_transaction.psel    = vif.psel;
-      monitor_transaction.penable = vif.penable;
-
-      @(posedge vif.pclk);
-      monitor_transaction.psel    = vif.psel;
-      monitor_transaction.penable = vif.penable;
-
-      monitor_transaction.prdata = vif.prdata;
-
-      // Task: Read
-      @(posedge vif.pclk);
-      monitor_transaction.pwrite  = vif.pwrite;
-      monitor_transaction.psel    = vif.psel;
-      monitor_transaction.penable = vif.penable;
-
-      @(posedge vif.pclk);
-      monitor_transaction.paddr   = vif.paddr;
-      monitor_transaction.psel    = vif.psel;
-      monitor_transaction.penable = vif.penable;
-
-      @(posedge vif.pclk);
-      monitor_transaction.psel    = vif.psel;
-      monitor_transaction.penable = vif.penable;
-
-      monitor_transaction.prdata = vif.prdata;
-
-      monitor_to_scoreboard.put(monitor_transaction);
+      if (vif.presetn && vif.psel && vif.penable && vif.pready) begin
+        obs = new();
+        obs.addr     = vif.paddr;
+        obs.is_write = vif.pwrite;
+        obs.strb     = vif.pstrb;
+        obs.wdata    = vif.pwdata;
+        obs.rdata    = vif.prdata;
+        obs.err      = (vif.pslverr == PSLVERR_ERROR);
+        monitor_to_scoreboard.put(obs);
+      end
     end
   endtask
 endclass

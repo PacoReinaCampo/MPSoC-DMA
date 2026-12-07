@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              UVM Peripheral Scoreboard                     //
+//              WishBone B4 Bus Interface                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,48 +39,29 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_scoreboard extends uvm_scoreboard;
-  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) item_collect_export;
-
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item item_q [$];
-
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_scoreboard)
 
-  // Constructor
-  function new(string name = "scoreboard", uvm_component parent = null);
+  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) imp;
+  int checked;
+
+  function new(string name = "peripheral_uvm_scoreboard", uvm_component parent = null);
     super.new(name, parent);
-    item_collect_export = new("item_collect_export", this);
+    imp     = new("imp", this);
+    checked = 0;
   endfunction
 
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
+  function void write(peripheral_uvm_sequence_item t);
+    if (t.err)
+      `uvm_fatal("SCB", $sformatf("WB DMA unexpected bus error at %h", t.addr))
+    if (t.check_data && t.rdata !== t.expected)
+      `uvm_fatal("SCB", $sformatf("WB DMA mismatch at %h: got %h, expected %h", t.addr, t.rdata, t.expected))
+    checked++;
   endfunction
 
-  function void write(peripheral_uvm_sequence_item req);
-    item_q.push_back(req);
+  function void check_phase(uvm_phase phase);
+    super.check_phase(phase);
+    if (checked != 16)
+      `uvm_fatal("SCB", $sformatf("WB DMA expected 16 transactions, got %0d", checked))
+    $display("WB DMA UVM verification PASS (%0d transactions)", checked);
   endfunction
-
-  // Run phase
-  task run_phase(uvm_phase phase);
-    // Sequence Item method instantiation
-    peripheral_uvm_sequence_item scoreboard_item;
-
-    forever begin
-      wait (item_q.size > 0);
-
-      if (item_q.size > 0) begin
-        scoreboard_item = item_q.pop_front();
-        $display("----------------------------------------------------------------------------------------------------------");
-        if (scoreboard_item.rdata !== scoreboard_item.wrdata) begin
-          `uvm_error(get_name, $sformatf("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.rdata, scoreboard_item.wrdata));
-        end else begin
-          `uvm_info(get_type_name, $sformatf("Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.rdata, scoreboard_item.wrdata), UVM_LOW);
-        end
-        $display("----------------------------------------------------------------------------------------------------------");
-      end
-    end
-  endtask
-
 endclass

@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Sequence Class                                        //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,20 +39,39 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item req;
-
-  // Utility declaration
   `uvm_object_utils(peripheral_uvm_sequence)
+  int count = 8;
 
-  // Constructor
-  function new(string name = "sequence");
+  function new(string name = "peripheral_uvm_sequence");
     super.new(name);
   endfunction
 
-  // Sequence body
   task body();
-    `uvm_info(get_type_name(), "Base Sequence: Inside Body", UVM_LOW);
-    `uvm_do(req);
+    peripheral_uvm_sequence_item wr_item, rd_item;
+    for (int i = 0; i < count; i++) begin
+      wr_item = peripheral_uvm_sequence_item::type_id::create("wr_item");
+      start_item(wr_item);
+      if (!wr_item.randomize()) `uvm_fatal(get_type_name(), "Randomization failed")
+      wr_item.is_write = 1'b1;
+      wr_item.strb     = (i == 0) ? 4'b1111 : ((i == 1) ? 4'b0101 : 4'b1111);
+      finish_item(wr_item);
+
+      rd_item = peripheral_uvm_sequence_item::type_id::create("rd_item");
+      start_item(rd_item);
+      rd_item.addr     = wr_item.addr;
+      rd_item.wdata    = '0;
+      rd_item.strb     = 4'b1111;
+      rd_item.is_write = 1'b0;
+      finish_item(rd_item);
+    end
+
+    // Out-of-range / unselected check
+    rd_item = peripheral_uvm_sequence_item::type_id::create("oob_item");
+    start_item(rd_item);
+    rd_item.addr     = 32'h0000_0400;
+    rd_item.wdata    = '0;
+    rd_item.strb     = 4'b1111;
+    rd_item.is_write = 1'b0;
+    finish_item(rd_item);
   endtask
 endclass

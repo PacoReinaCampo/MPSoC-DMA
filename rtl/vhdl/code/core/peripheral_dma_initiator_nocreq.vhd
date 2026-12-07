@@ -50,10 +50,10 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_initiator_nocreq is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16
     );
@@ -229,14 +229,16 @@ begin
   end process;
 
   -- Convert (one hot) select bit vector to binary
-  processing_1 : process (ctrl_read_pos_sgn, ini_select)
+  processing_1 : process (ini_select)
+    variable pos_v : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
   begin
-    ctrl_read_pos_sgn <= (others => '0');
+    pos_v := (others => '0');
     for d in 0 to TABLE_ENTRIES - 1 loop
       if (ini_select(d) = '1') then
-        ctrl_read_pos_sgn <= ctrl_read_pos_sgn or std_logic_vector(to_unsigned(d, TABLE_ENTRIES_PTRWIDTH));
+        pos_v := pos_v or std_logic_vector(to_unsigned(d, TABLE_ENTRIES_PTRWIDTH));
       end if;
     end loop;
+    ctrl_read_pos_sgn <= pos_v;
   end process;
 
   ctrl_read_pos <= ctrl_read_pos_sgn;
@@ -250,20 +252,18 @@ begin
 
   -- Convenience wires
   req_is_l2r   <= to_stdlogic(ctrl_read_req(DMA_REQFIELD_DIR) = DMA_REQUEST_L2R);
-  req_laddr    <= ctrl_read_req(ADDR_WIDTH-1 downto 0);
-  req_size_sgn <= ctrl_read_req(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
+  req_laddr    <= std_logic_vector(resize(unsigned(ctrl_read_req(DMA_REQFIELD_LADDR_MSB downto DMA_REQFIELD_LADDR_LSB)), ADDR_WIDTH));
+  req_size_sgn <= ctrl_read_req(DMA_REQFIELD_SIZE_MSB-2 downto DMA_REQFIELD_SIZE_LSB);
   req_rtile    <= ctrl_read_req(DMA_REQFIELD_RTILE_MSB downto DMA_REQFIELD_RTILE_LSB);
-  req_raddr    <= ctrl_read_req(DMA_REQFIELD_RADDR_MSB downto DMA_REQFIELD_RADDR_LSB);
-
-  ---- req_laddr    <= ctrl_read_req(DMA_REQFIELD_LADDR_MSB downto DMA_REQFIELD_LADDR_LSB);
-  ---- req_size_sgn <= ctrl_read_req(DMA_REQFIELD_SIZE_MSB-2 downto DMA_REQFIELD_SIZE_LSB);
+  req_raddr    <= std_logic_vector(resize(unsigned(ctrl_read_req(DMA_REQFIELD_RADDR_MSB downto DMA_REQFIELD_RADDR_LSB)), ADDR_WIDTH));
 
   req_size <= req_size_sgn;
 
   -- NoC side request generation
 
   -- next state logic, counters, control signals
-  processing_2 : process (noc_req_state)
+  processing_2 : process (noc_req_state, noc_req_counter, noc_req_packet_count, noc_req_packet_size, open_responses, req_start_sgn, ctrl_read_req, req_rtile, ctrl_read_pos_sgn, req_size_sgn, noc_out_ready, req_raddr, req_data_valid, req_data, ini_select, ctrl_done_en, ctrl_done_pos)
+    variable nxt_open_responses_v : std_logic_vector(TABLE_ENTRIES-1 downto 0);
   begin
     -- Default is not generating flits
     noc_sgn_valid <= '0';
@@ -278,7 +278,7 @@ begin
     nxt_noc_req_packet_size  <= noc_req_packet_size;
 
     -- Open response only changes when request generated
-    nxt_open_responses <= open_responses;
+    nxt_open_responses_v := open_responses;
 
     case (noc_req_state) is
       when NOC_REQ_IDLE =>
@@ -301,7 +301,7 @@ begin
         noc_out_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB)       <= FLIT_TYPE_HEADER;
         noc_out_flit(FLIT_DEST_MSB downto FLIT_DEST_LSB)       <= req_rtile;
         noc_out_flit(PACKET_CLASS_MSB downto PACKET_CLASS_LSB) <= PACKET_CLASS_DMA;
-        noc_out_flit(PACKET_ID_MSB downto PACKET_ID_LSB)       <= ctrl_read_pos_sgn;
+        noc_out_flit(PACKET_ID_MSB downto PACKET_ID_LSB)       <= std_logic_vector(resize(unsigned(ctrl_read_pos_sgn), PACKET_ID_WIDTH));
         noc_out_flit(SOURCE_MSB downto SOURCE_LSB)             <= std_logic_vector(to_unsigned(TILEID, SOURCE_MSB-SOURCE_LSB+1));
         noc_out_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB)   <= PACKET_TYPE_L2R_REQ;
         if ((unsigned(noc_req_counter)+to_unsigned(NOC_PACKET_SIZE-2, DMA_REQFIELD_SIZE_WIDTH)) < unsigned(req_size_sgn)) then
@@ -312,9 +312,9 @@ begin
           -- count is the current transfer number
           nxt_noc_req_packet_count               <= std_logic_vector(to_unsigned(1, 5));
         else    -- This is the last packet in the request
-          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(unsigned(req_size_sgn)-unsigned(noc_req_counter));
+          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(resize(unsigned(req_size_sgn), SIZE_WIDTH)-unsigned(noc_req_counter));
           noc_out_flit(PACKET_REQ_LAST)          <= '1';
-          nxt_noc_req_packet_size                <= std_logic_vector(unsigned(req_size_sgn(4 downto 0))-unsigned(noc_req_counter(4 downto 0)));
+          nxt_noc_req_packet_size                <= std_logic_vector(resize(unsigned(req_size_sgn)-unsigned(noc_req_counter), 5));
           -- count is the current transfer number
           nxt_noc_req_packet_count               <= std_logic_vector(to_unsigned(1, 5));
         end if;
@@ -329,7 +329,7 @@ begin
       when NOC_REQ_L2R_GENADDR =>
         noc_sgn_valid                                          <= '1';
         noc_out_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB)       <= FLIT_TYPE_PAYLOAD;
-        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= std_logic_vector(unsigned(req_raddr)+(unsigned(noc_req_counter) sll 2));
+        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= std_logic_vector(resize(unsigned(req_raddr)+(resize(unsigned(noc_req_counter), ADDR_WIDTH) sll 2), FLIT_CONTENT_WIDTH));
         if (noc_out_ready = '1') then
           nxt_noc_req_state <= NOC_REQ_L2R_DATA;
         else
@@ -345,8 +345,8 @@ begin
         else
           noc_out_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB) <= FLIT_TYPE_PAYLOAD;
         end if;
-        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= req_data;
-        if (noc_out_ready = '1' and noc_sgn_valid = '1') then
+        noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= std_logic_vector(resize(unsigned(req_data), FLIT_CONTENT_WIDTH));
+        if (noc_out_ready = '1' and req_data_valid = '1') then
           -- transfer was successful
 
           -- signal to data fifo
@@ -361,9 +361,9 @@ begin
               -- .. and the last flit for the request
 
               -- keep open_responses and "add" currently selected request to it
-              nxt_open_responses <= open_responses or ini_select;
+              nxt_open_responses_v := open_responses or ini_select;
               -- back to IDLE
-              nxt_noc_req_state  <= NOC_REQ_IDLE;
+              nxt_noc_req_state    <= NOC_REQ_IDLE;
             else                        -- .. and other packets to transfer
               -- Start with next header
               nxt_noc_req_state   <= NOC_REQ_L2R_GENHDR;
@@ -384,7 +384,7 @@ begin
         noc_out_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB)       <= FLIT_TYPE_HEADER;
         noc_out_flit(FLIT_DEST_MSB downto FLIT_DEST_LSB)       <= req_rtile;
         noc_out_flit(PACKET_CLASS_MSB downto PACKET_CLASS_LSB) <= PACKET_CLASS_DMA;
-        noc_out_flit(PACKET_ID_MSB downto PACKET_ID_LSB)       <= ctrl_read_pos_sgn;
+        noc_out_flit(PACKET_ID_MSB downto PACKET_ID_LSB)       <= std_logic_vector(resize(unsigned(ctrl_read_pos_sgn), PACKET_ID_WIDTH));
         noc_out_flit(SOURCE_MSB downto SOURCE_LSB)             <= std_logic_vector(to_unsigned(TILEID, SOURCE_MSB-SOURCE_LSB+1));
         noc_out_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB)   <= PACKET_TYPE_R2L_REQ;
         noc_out_flit(11 downto 0)                              <= (others => '0');
@@ -400,8 +400,8 @@ begin
         end if;
       -- case: NOC_REQ_GENHDR
       when NOC_REQ_R2L_GENSIZE =>
-        noc_sgn_valid                            <= '1';
-        noc_out_flit(SIZE_MSB-2 downto SIZE_LSB) <= req_size_sgn;
+        noc_sgn_valid                          <= '1';
+        noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(resize(unsigned(req_size_sgn), SIZE_WIDTH));
 
         -- change to next state if successful
         if (noc_out_ready = '1') then
@@ -428,8 +428,8 @@ begin
         noc_out_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB) <= ctrl_read_req(DMA_REQFIELD_LADDR_MSB-1 downto DMA_REQFIELD_LADDR_LSB);
         if (noc_out_ready = '1') then
           -- keep open_responses and "add" currently selected request to it
-          nxt_open_responses <= open_responses or ini_select;
-          nxt_noc_req_state  <= NOC_REQ_IDLE;
+          nxt_open_responses_v := open_responses or ini_select;
+          nxt_noc_req_state    <= NOC_REQ_IDLE;
         else
           nxt_noc_req_state <= NOC_REQ_R2L_GENLADDR;
         end if;
@@ -440,8 +440,9 @@ begin
     -- case (noc_req_state)
     -- Process done information from response
     if (ctrl_done_en = '1') then
-      nxt_open_responses(to_integer(unsigned(ctrl_done_pos))) <= '0';
+      nxt_open_responses_v(to_integer(unsigned(ctrl_done_pos))) := '0';
     end if;
+    nxt_open_responses <= nxt_open_responses_v;
   end process;
 
   noc_out_valid <= noc_sgn_valid;

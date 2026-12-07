@@ -16,7 +16,7 @@
 
 ///////////////////////////////////////////////////////////////////////////////////
 //                                                                               //
-// Copyright (c) 2015-2016 by the author(s)                                      //
+// Copyright (c) 2015-2025 by the author(s)                                      //
 //                                                                               //
 // Permission is hereby granted, free of charge, to any person obtaining a copy  //
 // of this software and associated documentation files (the "Software"), to deal //
@@ -42,8 +42,20 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-sv work ../../../../../../../rtl/verilog/code/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-sv work ../../../../../../../verification/uvm/library/peripheral/tl/peripheral_uvm_testbench.sv
-
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/core/peripheral_dma_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_arbiter_rr.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_dma_packet_buffer.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_dma_request_table.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_interface_tl.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_initiator_req_tl.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_initiator_nocres_tl.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_initiator_tl.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_target_tl.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_top_tl.vhd
+vhdl2008 work ../../../../../../../verification/uvm/application/peripheral/tl/peripheral_dma_dut.vhd
+sv work ../../../../../../../rtl/verilog/code/pkg/peripheral/tl/peripheral_tl_pkg.sv
 sv work ../../../../../../../verification/uvm/application/peripheral/tl/peripheral_design.sv
+sv work ../../../../../../../verification/uvm/library/peripheral/tl/peripheral_testbench.sv

@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              TileLink UL Bus Interface                                     --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -37,6 +37,7 @@
 --
 --------------------------------------------------------------------------------
 -- Author(s):
+--   Michael Tempelmeier <michael.tempelmeier@tum.de>
 --   Stefan Wallentowitz <stefan@wallentowitz.de>
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -45,29 +46,33 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use ieee.math_real.all;
 
+use work.vhdl_pkg.all;
 use work.peripheral_dma_pkg.all;
+use work.peripheral_tl_pkg.all;
 
 entity peripheral_dma_initiator_tl is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH : integer := 32;
+    DATA_WIDTH : integer := 32;
+
     TABLE_ENTRIES          : integer := 4;
     TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16
-    );
+  );
   port (
-    -- parameters
-    clk           : in  std_logic;
-    rst           : in  std_logic;
+    clk : in std_logic;
+    rst : in std_logic;
+
     -- Control read (request) interface
     ctrl_read_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
     ctrl_read_req : in  std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
 
+    valid : in std_logic_vector(TABLE_ENTRIES-1 downto 0);
+
+    -- Control write (status) interface
     ctrl_done_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
     ctrl_done_en  : out std_logic;
-
-    valid : in std_logic_vector(TABLE_ENTRIES-1 downto 0);
 
     -- NOC-Interface
     noc_out_flit  : out std_logic_vector(FLIT_WIDTH-1 downto 0);
@@ -78,30 +83,52 @@ entity peripheral_dma_initiator_tl is
     noc_in_valid : in  std_logic;
     noc_in_ready : out std_logic;
 
-    -- Wishbone interface for L2R data fetch
-    biu_req_hready    : in  std_logic;
-    biu_req_hmastlock : out std_logic;
-    biu_req_hsel      : out std_logic;
-    biu_req_hwrite    : out std_logic;
-    biu_req_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    biu_req_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    biu_req_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    biu_req_hburst    : out std_logic_vector(2 downto 0);
-    biu_req_htrans    : out std_logic_vector(1 downto 0);
-    biu_req_hprot     : out std_logic_vector(3 downto 0);
+    -- TileLink UL interface for L2R data fetch
+    tl_req_a_opcode  : out std_logic_vector(2 downto 0);
+    tl_req_a_param   : out std_logic_vector(2 downto 0);
+    tl_req_a_size    : out std_logic_vector(TL_SZW-1 downto 0);
+    tl_req_a_source  : out std_logic_vector(TL_SRCW-1 downto 0);
+    tl_req_a_address : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    tl_req_a_mask    : out std_logic_vector(TL_DBW-1 downto 0);
+    tl_req_a_data    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_req_a_corrupt : out std_logic;
+    tl_req_a_valid   : out std_logic;
+    tl_req_a_ready   : in  std_logic;
 
-    -- Wishbone interface for L2R data fetch
-    biu_res_hready    : in  std_logic;
-    biu_res_hmastlock : out std_logic;
-    biu_res_hsel      : out std_logic;
-    biu_res_hwrite    : out std_logic;
-    biu_res_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    biu_res_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    biu_res_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    biu_res_hburst    : out std_logic_vector(2 downto 0);
-    biu_res_htrans    : out std_logic_vector(1 downto 0);
-    biu_res_hprot     : out std_logic_vector(3 downto 0)
-    );
+    tl_req_d_opcode  : in  std_logic_vector(2 downto 0);
+    tl_req_d_param   : in  std_logic_vector(2 downto 0);
+    tl_req_d_size    : in  std_logic_vector(TL_SZW-1 downto 0);
+    tl_req_d_source  : in  std_logic_vector(TL_SRCW-1 downto 0);
+    tl_req_d_sink    : in  std_logic;
+    tl_req_d_denied  : in  std_logic;
+    tl_req_d_data    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_req_d_corrupt : in  std_logic;
+    tl_req_d_valid   : in  std_logic;
+    tl_req_d_ready   : out std_logic;
+
+    -- TileLink UL interface for R2L data store
+    tl_res_a_opcode  : out std_logic_vector(2 downto 0);
+    tl_res_a_param   : out std_logic_vector(2 downto 0);
+    tl_res_a_size    : out std_logic_vector(TL_SZW-1 downto 0);
+    tl_res_a_source  : out std_logic_vector(TL_SRCW-1 downto 0);
+    tl_res_a_address : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    tl_res_a_mask    : out std_logic_vector(TL_DBW-1 downto 0);
+    tl_res_a_data    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_res_a_corrupt : out std_logic;
+    tl_res_a_valid   : out std_logic;
+    tl_res_a_ready   : in  std_logic;
+
+    tl_res_d_opcode  : in  std_logic_vector(2 downto 0);
+    tl_res_d_param   : in  std_logic_vector(2 downto 0);
+    tl_res_d_size    : in  std_logic_vector(TL_SZW-1 downto 0);
+    tl_res_d_source  : in  std_logic_vector(TL_SRCW-1 downto 0);
+    tl_res_d_sink    : in  std_logic;
+    tl_res_d_denied  : in  std_logic;
+    tl_res_d_data    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_res_d_corrupt : in  std_logic;
+    tl_res_d_valid   : in  std_logic;
+    tl_res_d_ready   : out std_logic
+  );
 end peripheral_dma_initiator_tl;
 
 architecture rtl of peripheral_dma_initiator_tl is
@@ -114,21 +141,32 @@ architecture rtl of peripheral_dma_initiator_tl is
     generic (
       ADDR_WIDTH : integer := 32;
       DATA_WIDTH : integer := 32
-      );
+    );
     port (
       clk : in std_logic;
       rst : in std_logic;
 
-      biu_req_hready    : in  std_logic;
-      biu_req_hmastlock : out std_logic;
-      biu_req_hsel      : out std_logic;
-      biu_req_hwrite    : out std_logic;
-      biu_req_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      biu_req_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      biu_req_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      biu_req_hburst    : out std_logic_vector(2 downto 0);
-      biu_req_htrans    : out std_logic_vector(1 downto 0);
-      biu_req_hprot     : out std_logic_vector(3 downto 0);
+      tl_req_a_opcode  : out std_logic_vector(2 downto 0);
+      tl_req_a_param   : out std_logic_vector(2 downto 0);
+      tl_req_a_size    : out std_logic_vector(TL_SZW-1 downto 0);
+      tl_req_a_source  : out std_logic_vector(TL_SRCW-1 downto 0);
+      tl_req_a_address : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      tl_req_a_mask    : out std_logic_vector(TL_DBW-1 downto 0);
+      tl_req_a_data    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      tl_req_a_corrupt : out std_logic;
+      tl_req_a_valid   : out std_logic;
+      tl_req_a_ready   : in  std_logic;
+
+      tl_req_d_opcode  : in  std_logic_vector(2 downto 0);
+      tl_req_d_param   : in  std_logic_vector(2 downto 0);
+      tl_req_d_size    : in  std_logic_vector(TL_SZW-1 downto 0);
+      tl_req_d_source  : in  std_logic_vector(TL_SRCW-1 downto 0);
+      tl_req_d_sink    : in  std_logic;
+      tl_req_d_denied  : in  std_logic;
+      tl_req_d_data    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      tl_req_d_corrupt : in  std_logic;
+      tl_req_d_valid   : in  std_logic;
+      tl_req_d_ready   : out std_logic;
 
       req_start      : in  std_logic;
       req_is_l2r     : in  std_logic;
@@ -137,65 +175,65 @@ architecture rtl of peripheral_dma_initiator_tl is
       req_data_valid : out std_logic;
       req_data       : out std_logic_vector(DATA_WIDTH-1 downto 0);
       req_data_ready : in  std_logic
-      );
+    );
   end component;
 
   component peripheral_dma_initiator_nocreq
     generic (
-      ADDR_WIDTH             : integer := 32;
-      DATA_WIDTH             : integer := 32;
+      ADDR_WIDTH : integer := 32;
+      DATA_WIDTH : integer := 32;
+
       TABLE_ENTRIES          : integer := 4;
       TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
       TILEID                 : integer := 0;
-      NOC_PACKET_SIZE        : integer := 16
-      );
+
+      NOC_PACKET_SIZE : integer := 16
+    );
     port (
-      -- flits per packet
       clk : in std_logic;
       rst : in std_logic;
 
-      -- NOC-Interface
       noc_out_flit  : out std_logic_vector(FLIT_WIDTH-1 downto 0);
       noc_out_valid : out std_logic;
       noc_out_ready : in  std_logic;
 
-      -- Control read (request) interface
       ctrl_read_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       ctrl_read_req : in  std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
 
       valid : in std_logic_vector(TABLE_ENTRIES-1 downto 0);
 
-      -- Feedback from response path
       ctrl_done_pos : in std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       ctrl_done_en  : in std_logic;
 
-
-      -- Interface to wishbone request
       req_start      : out std_logic;
+      req_is_l2r     : out std_logic;
       req_laddr      : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      req_size       : out std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
       req_data_valid : in  std_logic;
       req_data_ready : out std_logic;
-      req_data       : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      req_is_l2r     : out std_logic;
-      req_size       : out std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0)
-      );
+      req_data       : in  std_logic_vector(DATA_WIDTH-1 downto 0)
+    );
   end component;
 
-  component peripheral_dma_initiator_tl_nocres
+  component peripheral_dma_initiator_nocres_tl
     generic (
-      ADDR_WIDTH             : integer := 32;
-      DATA_WIDTH             : integer := 32;
-      FLIT_WIDTH             : integer := FLIT_WIDTH;
+      ADDR_WIDTH : integer := 32;
+      DATA_WIDTH : integer := 32;
+
+      FLIT_WIDTH : integer := 34;
+
       TABLE_ENTRIES          : integer := 4;
       TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
-      NOC_PACKET_SIZE        : integer := 16;
-      STATE_WIDTH            : integer := 2;
 
-      STATE_IDLE     : std_logic_vector(1 downto 0) := "00";
-      STATE_GET_ADDR : std_logic_vector(1 downto 0) := "01";
-      STATE_DATA     : std_logic_vector(1 downto 0) := "10";
-      STATE_GET_SIZE : std_logic_vector(1 downto 0) := "11"
-      );
+      NOC_PACKET_SIZE : integer := 16;
+
+      STATE_WIDTH    : integer                      := 3;
+      STATE_IDLE     : std_logic_vector(2 downto 0) := "000";
+      STATE_GET_ADDR : std_logic_vector(2 downto 0) := "001";
+      STATE_DATA_A   : std_logic_vector(2 downto 0) := "010";
+      STATE_GET_SIZE : std_logic_vector(2 downto 0) := "011";
+      STATE_DATA_D   : std_logic_vector(2 downto 0) := "100"
+    );
     port (
       clk : in std_logic;
       rst : in std_logic;
@@ -204,36 +242,44 @@ architecture rtl of peripheral_dma_initiator_tl is
       noc_in_valid : in  std_logic;
       noc_in_ready : out std_logic;
 
-      -- Wishbone interface for L2R data fetch
-      biu_hready    : in  std_logic;
-      biu_hmastlock : out std_logic;
-      biu_hsel      : out std_logic;
-      biu_hwrite    : out std_logic;
-      biu_hrdata    : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      biu_hwdata    : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      biu_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      biu_hburst    : out std_logic_vector(2 downto 0);
-      biu_htrans    : out std_logic_vector(1 downto 0);
-      biu_hprot     : out std_logic_vector(3 downto 0);
+      tl_a_opcode  : out std_logic_vector(2 downto 0);
+      tl_a_param   : out std_logic_vector(2 downto 0);
+      tl_a_size    : out std_logic_vector(TL_SZW-1 downto 0);
+      tl_a_source  : out std_logic_vector(TL_SRCW-1 downto 0);
+      tl_a_address : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      tl_a_mask    : out std_logic_vector(TL_DBW-1 downto 0);
+      tl_a_data    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      tl_a_corrupt : out std_logic;
+      tl_a_valid   : out std_logic;
+      tl_a_ready   : in  std_logic;
+
+      tl_d_opcode  : in  std_logic_vector(2 downto 0);
+      tl_d_param   : in  std_logic_vector(2 downto 0);
+      tl_d_size    : in  std_logic_vector(TL_SZW-1 downto 0);
+      tl_d_source  : in  std_logic_vector(TL_SRCW-1 downto 0);
+      tl_d_sink    : in  std_logic;
+      tl_d_denied  : in  std_logic;
+      tl_d_data    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      tl_d_corrupt : in  std_logic;
+      tl_d_valid   : in  std_logic;
+      tl_d_ready   : out std_logic;
 
       ctrl_done_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       ctrl_done_en  : out std_logic
-      );
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
 
-  -- Beginning of automatic wires (for undeclared instantiated-module outputs)
-  signal req_data       : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal req_data_ready : std_logic;
-  signal req_data_valid : std_logic;
-  signal req_is_l2r     : std_logic;
-  signal req_laddr      : std_logic_vector(ADDR_WIDTH-1 downto 0);
-  signal req_size       : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
-  signal req_start      : std_logic;
-
+  signal req_data          : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal req_data_ready    : std_logic;
+  signal req_data_valid    : std_logic;
+  signal req_is_l2r        : std_logic;
+  signal req_laddr         : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal req_size          : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
+  signal req_start         : std_logic;
   signal ctrl_done_pos_sgn : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
   signal ctrl_done_en_sgn  : std_logic;
 
@@ -242,84 +288,122 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
 
-  biu_initiator_req : peripheral_dma_initiator_req_tl
-    port map (
-      -- Outputs
-      biu_req_hmastlock => biu_req_hmastlock,
-      biu_req_hsel      => biu_req_hsel,
-      biu_req_hwrite    => biu_req_hwrite,
-      biu_req_hwdata    => biu_req_hwdata(DATA_WIDTH-1 downto 0),
-      biu_req_haddr     => biu_req_haddr(ADDR_WIDTH-1 downto 0),
-      biu_req_hburst    => biu_req_hburst(2 downto 0),
-      biu_req_htrans    => biu_req_htrans(1 downto 0),
-      biu_req_hprot     => biu_req_hprot(3 downto 0),
-      req_data_valid     => req_data_valid,
-      req_data           => req_data(DATA_WIDTH-1 downto 0),
-      -- Inputs
-      clk                => clk,
-      rst                => rst,
-      biu_req_hready    => biu_req_hready,
-      biu_req_hrdata    => biu_req_hrdata(DATA_WIDTH-1 downto 0),
-      req_start          => req_start,
-      req_is_l2r         => req_is_l2r,
-      req_size           => req_size(DMA_REQFIELD_SIZE_WIDTH-3 downto 0),
-      req_laddr          => req_laddr(ADDR_WIDTH-1 downto 0),
-      req_data_ready     => req_data_ready
-      );
-
-  initiator_nocreq : peripheral_dma_initiator_nocreq
-    generic map (
-      TILEID          => TILEID,
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
-      )
-    port map (
-      -- Outputs
-      noc_out_flit   => noc_out_flit(FLIT_WIDTH-1 downto 0),
-      noc_out_valid  => noc_out_valid,
-      ctrl_read_pos  => ctrl_read_pos,
-      req_start      => req_start,
-      req_laddr      => req_laddr(ADDR_WIDTH-1 downto 0),
-      req_data_ready => req_data_ready,
-      req_is_l2r     => req_is_l2r,
-      req_size       => req_size(DMA_REQFIELD_SIZE_WIDTH-3 downto 0),
-      -- Inputs
-      clk            => clk,
-      rst            => rst,
-      noc_out_ready  => noc_out_ready,
-      ctrl_read_req  => ctrl_read_req(DMA_REQUEST_WIDTH-1 downto 0),
-      valid          => valid(TABLE_ENTRIES-1 downto 0),
-      ctrl_done_pos  => ctrl_done_pos_sgn,
-      ctrl_done_en   => ctrl_done_en_sgn,
-      req_data_valid => req_data_valid,
-      req_data       => req_data(DATA_WIDTH-1 downto 0)
-      );
-
-  biu_initiator_nocres : peripheral_dma_initiator_tl_nocres
-    generic map (
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
-      )
-    port map (
-      -- Outputs
-      noc_in_ready   => noc_in_ready,
-      biu_hmastlock => biu_res_hmastlock,                      -- Templated
-      biu_hsel      => biu_res_hsel,                           -- Templated
-      biu_hwrite    => biu_res_hwrite,                         -- Templated
-      biu_hwdata    => biu_res_hwdata(DATA_WIDTH-1 downto 0),  -- Templated
-      biu_haddr     => biu_res_haddr(ADDR_WIDTH-1 downto 0),   -- Templated
-      biu_hburst    => biu_res_hburst(2 downto 0),             -- Templated
-      biu_htrans    => biu_res_htrans(1 downto 0),             -- Templated
-      biu_hprot     => biu_res_hprot(3 downto 0),              -- Templated
-      ctrl_done_pos  => ctrl_done_pos_sgn,
-      ctrl_done_en   => ctrl_done_en_sgn,
-      -- Inputs
-      clk            => clk,
-      rst            => rst,
-      noc_in_flit    => noc_in_flit(FLIT_WIDTH-1 downto 0),
-      noc_in_valid   => noc_in_valid,
-      biu_hready    => biu_res_hready,                         -- Templated
-      biu_hrdata    => biu_res_hrdata(DATA_WIDTH-1 downto 0)   -- Templated
-      );
-
   ctrl_done_pos <= ctrl_done_pos_sgn;
   ctrl_done_en  <= ctrl_done_en_sgn;
+
+  dma_initiator_req_tl : peripheral_dma_initiator_req_tl
+    generic map (
+      ADDR_WIDTH => ADDR_WIDTH,
+      DATA_WIDTH => DATA_WIDTH
+    )
+    port map (
+      clk => clk,
+      rst => rst,
+
+      tl_req_a_opcode  => tl_req_a_opcode(2 downto 0),
+      tl_req_a_param   => tl_req_a_param(2 downto 0),
+      tl_req_a_size    => tl_req_a_size(TL_SZW-1 downto 0),
+      tl_req_a_source  => tl_req_a_source(TL_SRCW-1 downto 0),
+      tl_req_a_address => tl_req_a_address(ADDR_WIDTH-1 downto 0),
+      tl_req_a_mask    => tl_req_a_mask(TL_DBW-1 downto 0),
+      tl_req_a_data    => tl_req_a_data(DATA_WIDTH-1 downto 0),
+      tl_req_a_corrupt => tl_req_a_corrupt,
+      tl_req_a_valid   => tl_req_a_valid,
+      tl_req_a_ready   => tl_req_a_ready,
+
+      tl_req_d_opcode  => tl_req_d_opcode(2 downto 0),
+      tl_req_d_param   => tl_req_d_param(2 downto 0),
+      tl_req_d_size    => tl_req_d_size(TL_SZW-1 downto 0),
+      tl_req_d_source  => tl_req_d_source(TL_SRCW-1 downto 0),
+      tl_req_d_sink    => tl_req_d_sink,
+      tl_req_d_denied  => tl_req_d_denied,
+      tl_req_d_data    => tl_req_d_data(DATA_WIDTH-1 downto 0),
+      tl_req_d_corrupt => tl_req_d_corrupt,
+      tl_req_d_valid   => tl_req_d_valid,
+      tl_req_d_ready   => tl_req_d_ready,
+
+      req_start      => req_start,
+      req_is_l2r     => req_is_l2r,
+      req_size       => req_size(DMA_REQFIELD_SIZE_WIDTH-3 downto 0),
+      req_laddr      => req_laddr(ADDR_WIDTH-1 downto 0),
+      req_data_valid => req_data_valid,
+      req_data       => req_data(DATA_WIDTH-1 downto 0),
+      req_data_ready => req_data_ready
+    );
+
+  dma_initiator_nocreq : peripheral_dma_initiator_nocreq
+    generic map (
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
+    )
+    port map (
+      clk => clk,
+      rst => rst,
+
+      noc_out_flit  => noc_out_flit(FLIT_WIDTH-1 downto 0),
+      noc_out_valid => noc_out_valid,
+      noc_out_ready => noc_out_ready,
+
+      ctrl_read_pos => ctrl_read_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      ctrl_read_req => ctrl_read_req(DMA_REQUEST_WIDTH-1 downto 0),
+
+      valid => valid(TABLE_ENTRIES-1 downto 0),
+
+      ctrl_done_pos => ctrl_done_pos_sgn(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      ctrl_done_en  => ctrl_done_en_sgn,
+
+      req_start      => req_start,
+      req_is_l2r     => req_is_l2r,
+      req_laddr      => req_laddr(ADDR_WIDTH-1 downto 0),
+      req_size       => req_size(DMA_REQFIELD_SIZE_WIDTH-3 downto 0),
+      req_data_valid => req_data_valid,
+      req_data_ready => req_data_ready,
+      req_data       => req_data(DATA_WIDTH-1 downto 0)
+    );
+
+  dma_initiator_nocres_tl : peripheral_dma_initiator_nocres_tl
+    generic map (
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
+    )
+    port map (
+      clk => clk,
+      rst => rst,
+
+      noc_in_flit  => noc_in_flit(FLIT_WIDTH-1 downto 0),
+      noc_in_valid => noc_in_valid,
+      noc_in_ready => noc_in_ready,
+
+      tl_a_opcode  => tl_res_a_opcode(2 downto 0),
+      tl_a_param   => tl_res_a_param(2 downto 0),
+      tl_a_size    => tl_res_a_size(TL_SZW-1 downto 0),
+      tl_a_source  => tl_res_a_source(TL_SRCW-1 downto 0),
+      tl_a_address => tl_res_a_address(ADDR_WIDTH-1 downto 0),
+      tl_a_mask    => tl_res_a_mask(TL_DBW-1 downto 0),
+      tl_a_data    => tl_res_a_data(DATA_WIDTH-1 downto 0),
+      tl_a_corrupt => tl_res_a_corrupt,
+      tl_a_valid   => tl_res_a_valid,
+      tl_a_ready   => tl_res_a_ready,
+
+      tl_d_opcode  => tl_res_d_opcode(2 downto 0),
+      tl_d_param   => tl_res_d_param(2 downto 0),
+      tl_d_size    => tl_res_d_size(TL_SZW-1 downto 0),
+      tl_d_source  => tl_res_d_source(TL_SRCW-1 downto 0),
+      tl_d_sink    => tl_res_d_sink,
+      tl_d_denied  => tl_res_d_denied,
+      tl_d_data    => tl_res_d_data(DATA_WIDTH-1 downto 0),
+      tl_d_corrupt => tl_res_d_corrupt,
+      tl_d_valid   => tl_res_d_valid,
+      tl_d_ready   => tl_res_d_ready,
+
+      ctrl_done_pos => ctrl_done_pos_sgn(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      ctrl_done_en  => ctrl_done_en_sgn
+    );
 end rtl;

@@ -94,8 +94,9 @@ module peripheral_dma_interface_bb #(
   assign if_valid_set  = bb_if_we_i | (~bb_if_we_i & ~done[if_valid_pos]);
 
   always @(*) begin
+    bb_if_dout_o = {DATA_WIDTH{1'b0}};
     if (bb_if_addr_i[4:0] == 5'h14) begin
-      bb_if_dout_o = {31'h0, done[if_valid_pos]};
+      bb_if_dout_o = {{(DATA_WIDTH - 1) {1'b0}}, done[if_valid_pos]};
     end
   end
 

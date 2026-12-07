@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -37,7 +37,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
 //   Michael Tempelmeier <michael.tempelmeier@tum.de>
-//   Stefan Wallentowitz <stefan.wallentowitz@tum.de>
+//   Stefan Wallentowitz <stefan@wallentowitz.de>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 import peripheral_dma_pkg::*;
@@ -71,33 +71,29 @@ module peripheral_dma_top_apb4 #(
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
 
-  input                  apb4_if_hsel,
-  input [ADDR_WIDTH-1:0] apb4_if_haddr,
-  input [DATA_WIDTH-1:0] apb4_if_hwdata,
-  input                  apb4_if_hwrite,
-  input [           2:0] apb4_if_hsize,
-  input [           2:0] apb4_if_hburst,
-  input [           3:0] apb4_if_hprot,
-  input [           1:0] apb4_if_htrans,
-  input                  apb4_if_hmastlock,
+  input                  apb4_if_psel,
+  input                  apb4_if_penable,
+  input [ADDR_WIDTH-1:0] apb4_if_paddr,
+  input                  apb4_if_pwrite,
+  input [DATA_WIDTH-1:0] apb4_if_pwdata,
+  input [           3:0] apb4_if_pstrb,
+  input [           2:0] apb4_if_pprot,
 
-  output [DATA_WIDTH-1:0] apb4_if_hrdata,
-  output                  apb4_if_hready,
-  output                  apb4_if_hresp,
+  output [DATA_WIDTH-1:0] apb4_if_prdata,
+  output                  apb4_if_pready,
+  output                  apb4_if_pslverr,
 
-  output reg                  apb4_hsel,
-  output reg [ADDR_WIDTH-1:0] apb4_haddr,
-  output reg [DATA_WIDTH-1:0] apb4_hwdata,
-  output reg                  apb4_hwrite,
-  output     [           2:0] apb4_hsize,
-  output reg [           2:0] apb4_hburst,
-  output reg [           3:0] apb4_hprot,
-  output reg [           1:0] apb4_htrans,
-  output reg                  apb4_hmastlock,
+  output reg                  apb4_psel,
+  output reg                  apb4_penable,
+  output reg [ADDR_WIDTH-1:0] apb4_paddr,
+  output reg                  apb4_pwrite,
+  output reg [DATA_WIDTH-1:0] apb4_pwdata,
+  output reg [           3:0] apb4_pstrb,
+  output reg [           2:0] apb4_pprot,
 
-  input [DATA_WIDTH-1:0] apb4_hrdata,
-  input                  apb4_hready,
-  input                  apb4_hresp,
+  input [DATA_WIDTH-1:0] apb4_prdata,
+  input                  apb4_pready,
+  input                  apb4_pslverr,
 
   output [TABLE_ENTRIES-1:0] irq
 );
@@ -106,65 +102,65 @@ module peripheral_dma_top_apb4 #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam apb4_arb_req = 2'b00;
-  localparam apb4_arb_res = 2'b01;
+  localparam apb4_arb_req    = 2'b00;
+  localparam apb4_arb_res    = 2'b01;
   localparam apb4_arb_target = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [            ADDR_WIDTH-1:0] apb4_req_haddr;
-  wire [            DATA_WIDTH-1:0] apb4_req_hwdata;
-  wire                              apb4_req_hmastlock;
-  wire                              apb4_req_hsel;
-  wire                              apb4_req_hwrite;
-  wire [                       3:0] apb4_req_hprot;
-  wire [                       2:0] apb4_req_hburst;
-  wire [                       1:0] apb4_req_htrans;
+  wire                              apb4_req_psel;
+  wire                              apb4_req_penable;
+  wire [            ADDR_WIDTH-1:0] apb4_req_paddr;
+  wire                              apb4_req_pwrite;
+  wire [            DATA_WIDTH-1:0] apb4_req_pwdata;
+  wire [                       3:0] apb4_req_pstrb;
+  wire [                       2:0] apb4_req_pprot;
 
-  reg  [            DATA_WIDTH-1:0] apb4_req_hrdata;
-  reg                               apb4_req_hready;
+  reg  [            DATA_WIDTH-1:0] apb4_req_prdata;
+  reg                               apb4_req_pready;
+  reg                               apb4_req_pslverr;
 
-  wire [            ADDR_WIDTH-1:0] apb4_res_haddr;
-  wire [            DATA_WIDTH-1:0] apb4_res_hwdata;
-  wire                              apb4_res_hmastlock;
-  wire                              apb4_res_hsel;
-  wire                              apb4_res_hwrite;
-  wire [                       3:0] apb4_res_hprot;
-  wire [                       2:0] apb4_res_hburst;
-  wire [                       1:0] apb4_res_htrans;
+  wire                              apb4_res_psel;
+  wire                              apb4_res_penable;
+  wire [            ADDR_WIDTH-1:0] apb4_res_paddr;
+  wire                              apb4_res_pwrite;
+  wire [            DATA_WIDTH-1:0] apb4_res_pwdata;
+  wire [                       3:0] apb4_res_pstrb;
+  wire [                       2:0] apb4_res_pprot;
 
-  reg  [            DATA_WIDTH-1:0] apb4_res_hrdata;
-  reg                               apb4_res_hready;
+  reg  [            DATA_WIDTH-1:0] apb4_res_prdata;
+  reg                               apb4_res_pready;
+  reg                               apb4_res_pslverr;
 
-  wire [            ADDR_WIDTH-1:0] apb4_target_haddr;
-  wire [            DATA_WIDTH-1:0] apb4_target_hwdata;
-  wire                              apb4_target_hmastlock;
-  wire                              apb4_target_hsel;
-  wire                              apb4_target_hwrite;
-  wire [                       2:0] apb4_target_hburst;
-  wire [                       1:0] apb4_target_htrans;
+  wire                              apb4_target_psel;
+  wire                              apb4_target_penable;
+  wire [            ADDR_WIDTH-1:0] apb4_target_paddr;
+  wire                              apb4_target_pwrite;
+  wire [            DATA_WIDTH-1:0] apb4_target_pwdata;
+  wire [                       3:0] apb4_target_pstrb;
+  wire [                       2:0] apb4_target_pprot;
 
-  reg  [            DATA_WIDTH-1:0] apb4_target_hrdata;
-  reg                               apb4_target_hready;
+  reg  [            DATA_WIDTH-1:0] apb4_target_prdata;
+  reg                               apb4_target_pready;
+  reg                               apb4_target_pslverr;
 
   // Beginning of automatic wires (for undeclared instantiated-module outputs)
-  wire                              ctrl_done_en;  // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;  // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;  // From ctrl_initiator
-  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;  // From request_table
-  wire [TABLE_ENTRIES         -1:0] done;  // From request_table
-  wire                              if_valid_en;  // From wb interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;  // From wb interface
-  wire                              if_valid_set;  // From wb interface
-  wire                              if_validrd_en;  // From wb interface
-  wire                              if_write_en;  // From wb interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;  // From wb interface
-  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;  // From wb interface
-  wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;  // From wb interface
-  wire [TABLE_ENTRIES         -1:0] valid;  // From request_table
-  wire [                       3:0] apb4_target_hprot;  // From target
+  wire                              ctrl_done_en;     // From ctrl_initiator
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;    // From ctrl_initiator
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;    // From ctrl_initiator
+  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;    // From request_table
+  wire [TABLE_ENTRIES         -1:0] done;             // From request_table
+  wire                              if_valid_en;      // From apb4 interface
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;     // From apb4 interface
+  wire                              if_valid_set;     // From apb4 interface
+  wire                              if_validrd_en;    // From apb4 interface
+  wire                              if_write_en;      // From apb4 interface
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;     // From apb4 interface
+  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;     // From apb4 interface
+  wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;  // From apb4 interface
+  wire [TABLE_ENTRIES         -1:0] valid;            // From request_table
   // End of automatics
 
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
@@ -173,6 +169,7 @@ module peripheral_dma_top_apb4 #(
 
   reg  [                       1:0] apb4_arb;
   reg  [                       1:0] nxt_apb4_arb;
+  reg                               apb4_bus_setup_done;
 
   wire                              apb4_arb_active;
 
@@ -180,26 +177,31 @@ module peripheral_dma_top_apb4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign apb4_if_hresp     = 1'b0;
-
   assign ctrl_out_read_pos = 0;
   assign ctrl_in_read_pos  = 0;
   assign ctrl_write_pos    = 0;
 
   peripheral_dma_interface_apb4 #(
-    .TILEID(TILEID)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID)
   ) dma_interface_apb4 (
     .clk(clk),
     .rst(rst),
 
-    .apb4_if_hsel     (apb4_if_hsel),
-    .apb4_if_haddr    (apb4_if_haddr[ADDR_WIDTH-1:0]),
-    .apb4_if_hrdata   (apb4_if_hrdata[DATA_WIDTH-1:0]),
-    .apb4_if_hmastlock(apb4_if_hmastlock),
-    .apb4_if_hwrite   (apb4_if_hwrite),
+    .apb4_if_psel   (apb4_if_psel),
+    .apb4_if_penable(apb4_if_penable),
+    .apb4_if_paddr  (apb4_if_paddr[ADDR_WIDTH-1:0]),
+    .apb4_if_pwrite (apb4_if_pwrite),
+    .apb4_if_pwdata (apb4_if_pwdata[DATA_WIDTH-1:0]),
+    .apb4_if_pstrb  (apb4_if_pstrb[3:0]),
+    .apb4_if_pprot  (apb4_if_pprot[2:0]),
 
-    .apb4_if_hwdata(apb4_if_hwdata[DATA_WIDTH-1:0]),
-    .apb4_if_hready(apb4_if_hready),
+    .apb4_if_prdata (apb4_if_prdata[DATA_WIDTH-1:0]),
+    .apb4_if_pready (apb4_if_pready),
+    .apb4_if_pslverr(apb4_if_pslverr),
 
     .if_write_req   (if_write_req[DMA_REQUEST_WIDTH-1:0]),
     .if_write_pos   (if_write_pos[TABLE_ENTRIES_PTRWIDTH-1:0]),
@@ -215,7 +217,9 @@ module peripheral_dma_top_apb4 #(
   );
 
   peripheral_dma_request_table #(
-    .GENERATE_INTERRUPT(GENERATE_INTERRUPT)
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .GENERATE_INTERRUPT    (GENERATE_INTERRUPT)
   ) dma_request_table (
     .clk(clk),
     .rst(rst),
@@ -243,7 +247,12 @@ module peripheral_dma_top_apb4 #(
   );
 
   peripheral_dma_initiator_apb4 #(
-    .TILEID(TILEID)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_initiator_apb4 (
     .clk(clk),
     .rst(rst),
@@ -264,34 +273,38 @@ module peripheral_dma_top_apb4 #(
     .noc_in_valid(noc_in_res_valid),
     .noc_in_ready(noc_in_res_ready),
 
-    .apb4_req_hsel     (apb4_req_hsel),
-    .apb4_req_haddr    (apb4_req_haddr[ADDR_WIDTH-1:0]),
-    .apb4_req_hwdata   (apb4_req_hwdata[DATA_WIDTH-1:0]),
-    .apb4_req_hwrite   (apb4_req_hwrite),
-    .apb4_req_hburst   (apb4_req_hburst[2:0]),
-    .apb4_req_hprot    (apb4_req_hprot[3:0]),
-    .apb4_req_htrans   (apb4_req_htrans[1:0]),
-    .apb4_req_hmastlock(apb4_req_hmastlock),
+    .apb4_req_psel   (apb4_req_psel),
+    .apb4_req_penable(apb4_req_penable),
+    .apb4_req_paddr  (apb4_req_paddr[ADDR_WIDTH-1:0]),
+    .apb4_req_pwrite (apb4_req_pwrite),
+    .apb4_req_pwdata (apb4_req_pwdata[DATA_WIDTH-1:0]),
+    .apb4_req_pstrb  (apb4_req_pstrb[3:0]),
+    .apb4_req_pprot  (apb4_req_pprot[2:0]),
 
-    .apb4_req_hrdata(apb4_req_hrdata[DATA_WIDTH-1:0]),
-    .apb4_req_hready(apb4_req_hready),
+    .apb4_req_prdata (apb4_req_prdata[DATA_WIDTH-1:0]),
+    .apb4_req_pready (apb4_req_pready),
+    .apb4_req_pslverr(apb4_req_pslverr),
 
-    .apb4_res_hsel     (apb4_res_hsel),
-    .apb4_res_haddr    (apb4_res_haddr[ADDR_WIDTH-1:0]),
-    .apb4_res_hwdata   (apb4_res_hwdata[DATA_WIDTH-1:0]),
-    .apb4_res_hwrite   (apb4_res_hwrite),
-    .apb4_res_hburst   (apb4_res_hburst[2:0]),
-    .apb4_res_hprot    (apb4_res_hprot[3:0]),
-    .apb4_res_htrans   (apb4_res_htrans[1:0]),
-    .apb4_res_hmastlock(apb4_res_hmastlock),
+    .apb4_res_psel   (apb4_res_psel),
+    .apb4_res_penable(apb4_res_penable),
+    .apb4_res_paddr  (apb4_res_paddr[ADDR_WIDTH-1:0]),
+    .apb4_res_pwrite (apb4_res_pwrite),
+    .apb4_res_pwdata (apb4_res_pwdata[DATA_WIDTH-1:0]),
+    .apb4_res_pstrb  (apb4_res_pstrb[3:0]),
+    .apb4_res_pprot  (apb4_res_pprot[2:0]),
 
-    .apb4_res_hrdata(apb4_res_hrdata[DATA_WIDTH-1:0]),
-    .apb4_res_hready(apb4_res_hready)
+    .apb4_res_prdata (apb4_res_prdata[DATA_WIDTH-1:0]),
+    .apb4_res_pready (apb4_res_pready),
+    .apb4_res_pslverr(apb4_res_pslverr)
   );
 
   peripheral_dma_target_apb4 #(
-    .TILEID         (TILEID),
-    .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_target_apb4 (
     .clk(clk),
     .rst(rst),
@@ -304,38 +317,44 @@ module peripheral_dma_top_apb4 #(
     .noc_in_valid(noc_in_req_valid),
     .noc_in_ready(noc_in_req_ready),
 
-    .apb4_hsel     (apb4_target_hsel),
-    .apb4_haddr    (apb4_target_haddr[ADDR_WIDTH-1:0]),
-    .apb4_hwdata   (apb4_target_hwdata[DATA_WIDTH-1:0]),
-    .apb4_hwrite   (apb4_target_hwrite),
-    .apb4_hburst   (apb4_target_hburst[2:0]),
-    .apb4_hprot    (apb4_target_hprot[3:0]),
-    .apb4_htrans   (apb4_target_htrans[1:0]),
-    .apb4_hmastlock(apb4_target_hmastlock),
+    .apb4_psel   (apb4_target_psel),
+    .apb4_penable(apb4_target_penable),
+    .apb4_paddr  (apb4_target_paddr[ADDR_WIDTH-1:0]),
+    .apb4_pwrite (apb4_target_pwrite),
+    .apb4_pwdata (apb4_target_pwdata[DATA_WIDTH-1:0]),
+    .apb4_pstrb  (apb4_target_pstrb[3:0]),
+    .apb4_pprot  (apb4_target_pprot[2:0]),
 
-    .apb4_hrdata(apb4_target_hrdata[DATA_WIDTH-1:0]),
-    .apb4_hready(apb4_target_hready)
+    .apb4_prdata (apb4_target_prdata[DATA_WIDTH-1:0]),
+    .apb4_pready (apb4_target_pready),
+    .apb4_pslverr(apb4_target_pslverr)
   );
 
   always @(posedge clk) begin
     if (rst) begin
-      apb4_arb <= apb4_arb_target;
+      apb4_arb            <= apb4_arb_target;
+      apb4_bus_setup_done <= 1'b0;
     end else begin
       apb4_arb <= nxt_apb4_arb;
+      if (~apb4_psel | (apb4_penable & apb4_pready)) begin
+        apb4_bus_setup_done <= 1'b0;
+      end else begin
+        apb4_bus_setup_done <= 1'b1;
+      end
     end
   end
 
-  assign apb4_arb_active = ((apb4_arb == apb4_arb_req) & apb4_req_hmastlock) | ((apb4_arb == apb4_arb_res) & apb4_res_hmastlock) | ((apb4_arb == apb4_arb_target) & apb4_target_hmastlock);
+  assign apb4_arb_active = ((apb4_arb == apb4_arb_req) & apb4_req_psel) | ((apb4_arb == apb4_arb_res) & apb4_res_psel) | ((apb4_arb == apb4_arb_target) & apb4_target_psel);
 
   always @(*) begin
     if (apb4_arb_active) begin
       nxt_apb4_arb = apb4_arb;
     end else begin
-      if (apb4_target_hmastlock) begin
+      if (apb4_target_psel) begin
         nxt_apb4_arb = apb4_arb_target;
-      end else if (apb4_res_hmastlock) begin
+      end else if (apb4_res_psel) begin
         nxt_apb4_arb = apb4_arb_res;
-      end else if (apb4_req_hmastlock) begin
+      end else if (apb4_req_psel) begin
         nxt_apb4_arb = apb4_arb_req;
       end else begin
         nxt_apb4_arb = apb4_arb_target;
@@ -343,68 +362,57 @@ module peripheral_dma_top_apb4 #(
     end
   end
 
-  assign apb4_hsize = 3'b0;
   always @(*) begin
+    apb4_psel           = 1'b0;
+    apb4_penable        = 1'b0;
+    apb4_paddr          = {ADDR_WIDTH{1'b0}};
+    apb4_pwrite         = 1'b0;
+    apb4_pwdata         = {DATA_WIDTH{1'b0}};
+    apb4_pstrb          = 4'b0000;
+    apb4_pprot          = 3'b000;
+    apb4_req_pready     = 1'b0;
+    apb4_req_pslverr    = 1'b0;
+    apb4_req_prdata     = {DATA_WIDTH{1'b0}};
+    apb4_res_pready     = 1'b0;
+    apb4_res_pslverr    = 1'b0;
+    apb4_res_prdata     = {DATA_WIDTH{1'b0}};
+    apb4_target_pready  = 1'b0;
+    apb4_target_pslverr = 1'b0;
+    apb4_target_prdata  = {DATA_WIDTH{1'b0}};
+
     if (apb4_arb == apb4_arb_target) begin
-      apb4_haddr         = apb4_target_haddr;
-      apb4_hwdata        = apb4_target_hwdata;
-      apb4_hmastlock     = apb4_target_hmastlock;
-      apb4_hsel          = apb4_target_hsel;
-      apb4_hprot         = apb4_target_hprot;
-      apb4_hwrite        = apb4_target_hwrite;
-      apb4_htrans        = apb4_target_htrans;
-      apb4_hburst        = apb4_target_hburst;
-      apb4_target_hready = apb4_hready;
-      apb4_target_hrdata = apb4_hrdata;
-      apb4_req_hready    = 1'b0;
-      apb4_req_hrdata    = 32'hx;
-      apb4_res_hready    = 1'b0;
-      apb4_res_hrdata    = 32'hx;
+      apb4_psel           = apb4_target_psel;
+      apb4_penable        = apb4_target_penable & apb4_bus_setup_done;
+      apb4_paddr          = apb4_target_paddr;
+      apb4_pwrite         = apb4_target_pwrite;
+      apb4_pwdata         = apb4_target_pwdata;
+      apb4_pstrb          = apb4_target_pstrb;
+      apb4_pprot          = apb4_target_pprot;
+      apb4_target_pready  = apb4_bus_setup_done ? apb4_pready : 1'b0;
+      apb4_target_pslverr = apb4_pslverr;
+      apb4_target_prdata  = apb4_prdata;
     end else if (apb4_arb == apb4_arb_res) begin
-      apb4_haddr         = apb4_res_haddr;
-      apb4_hwdata        = apb4_res_hwdata;
-      apb4_hmastlock     = apb4_res_hmastlock;
-      apb4_hsel          = apb4_res_hsel;
-      apb4_hprot         = apb4_res_hprot;
-      apb4_hwrite        = apb4_res_hwrite;
-      apb4_htrans        = apb4_res_htrans;
-      apb4_hburst        = apb4_res_hburst;
-      apb4_res_hready    = apb4_hready;
-      apb4_res_hrdata    = apb4_hrdata;
-      apb4_req_hready    = 1'b0;
-      apb4_req_hrdata    = 32'hx;
-      apb4_target_hready = 1'b0;
-      apb4_target_hrdata = 32'hx;
+      apb4_psel        = apb4_res_psel;
+      apb4_penable     = apb4_res_penable & apb4_bus_setup_done;
+      apb4_paddr       = apb4_res_paddr;
+      apb4_pwrite      = apb4_res_pwrite;
+      apb4_pwdata      = apb4_res_pwdata;
+      apb4_pstrb       = apb4_res_pstrb;
+      apb4_pprot       = apb4_res_pprot;
+      apb4_res_pready  = apb4_bus_setup_done ? apb4_pready : 1'b0;
+      apb4_res_pslverr = apb4_pslverr;
+      apb4_res_prdata  = apb4_prdata;
     end else if (apb4_arb == apb4_arb_req) begin
-      apb4_haddr         = apb4_req_haddr;
-      apb4_hwdata        = apb4_req_hwdata;
-      apb4_hmastlock     = apb4_req_hmastlock;
-      apb4_hsel          = apb4_req_hsel;
-      apb4_hprot         = apb4_req_hprot;
-      apb4_hwrite        = apb4_req_hwrite;
-      apb4_htrans        = apb4_req_htrans;
-      apb4_hburst        = apb4_req_hburst;
-      apb4_req_hready    = apb4_hready;
-      apb4_req_hrdata    = apb4_hrdata;
-      apb4_res_hready    = 1'b0;
-      apb4_res_hrdata    = 32'hx;
-      apb4_target_hready = 1'b0;
-      apb4_target_hrdata = 32'hx;
-    end else begin
-      apb4_haddr         = 32'h0;
-      apb4_hwdata        = 32'h0;
-      apb4_hmastlock     = 1'b0;
-      apb4_hsel          = 1'b0;
-      apb4_hprot         = 4'h0;
-      apb4_hwrite        = 1'b0;
-      apb4_htrans        = 2'b00;
-      apb4_hburst        = 3'b000;
-      apb4_req_hready    = 1'b0;
-      apb4_req_hrdata    = 32'hx;
-      apb4_res_hready    = 1'b0;
-      apb4_res_hrdata    = 32'hx;
-      apb4_target_hready = 1'b0;
-      apb4_target_hrdata = 32'hx;
+      apb4_psel        = apb4_req_psel;
+      apb4_penable     = apb4_req_penable & apb4_bus_setup_done;
+      apb4_paddr       = apb4_req_paddr;
+      apb4_pwrite      = apb4_req_pwrite;
+      apb4_pwdata      = apb4_req_pwdata;
+      apb4_pstrb       = apb4_req_pstrb;
+      apb4_pprot       = apb4_req_pprot;
+      apb4_req_pready  = apb4_bus_setup_done ? apb4_pready : 1'b0;
+      apb4_req_pslverr = apb4_pslverr;
+      apb4_req_prdata  = apb4_prdata;
     end
   end
 endmodule

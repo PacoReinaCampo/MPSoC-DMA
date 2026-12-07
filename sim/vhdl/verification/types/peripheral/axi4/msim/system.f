@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -42,10 +42,20 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/types/application/peripheral/axi4/peripheral_types_design.vhd
-../../../../../../../verification/types/application/peripheral/axi4/peripheral_types_design_pkg.vhd
-
-../../../../../../../verification/types/library/peripheral/axi4/peripheral_types_model.vhd
-../../../../../../../verification/types/library/peripheral/axi4/peripheral_types_model_pkg.vhd
-
-../../../../../../../verification/types/library/peripheral/axi4/peripheral_types_testbench.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/peripheral_dma_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/axi4/peripheral_axi4_pkg.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_arbiter_rr.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_packet_buffer.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_request_table.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_interface_axi4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_initiator_req_axi4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_initiator_nocres_axi4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_initiator_axi4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_target_axi4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_top_axi4.vhd
+../../../../../../../verification/types/application/peripheral/axi4/peripheral_dma_dut.vhd
+../../../../../../../verification/types/application/peripheral/axi4/peripheral_design.vhd
+../../../../../../../verification/types/library/peripheral/axi4/peripheral_model.vhd
+../../../../../../../verification/types/library/peripheral/axi4/peripheral_testbench.vhd

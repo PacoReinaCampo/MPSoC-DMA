@@ -44,6 +44,10 @@ package peripheral_wb_pkg;
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  localparam WB_ADDR_WIDTH = 32;
+  localparam WB_DATA_WIDTH = 32;
+  localparam WB_SEL_WIDTH  = WB_DATA_WIDTH / 8;
+
   localparam CLASSIC_CYCLE = 1'b0;
   localparam BURST_CYCLE = 1'b1;
 

@@ -9,14 +9,14 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-UART CPU                                                   ##
-##              Simulation Test Makefile                                         ##
+##              Peripheral for MPSoC                                             ##
+##              Multi-Processor System on Chip                                   ##
 ##                                                                               ##
 ###################################################################################
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2018-2019 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -38,17 +38,17 @@
 ##                                                                               ##
 ## ============================================================================= ##
 ## Author(s):                                                                    ##
-##   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>               ##
+##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
 ##                                                                               ##
 ###################################################################################
 
 all: build simulate
 
 build:
-	xvlog -prj system.prj
+	xelab peripheral_testbench -prj system.prj -timescale 1ns/1ps
 
 simulate:
-	xelab peripheral_testbench
+	xelab peripheral_testbench -prj system.prj -timescale 1ns/1ps
 	xsim -R peripheral_testbench
 
 clean:

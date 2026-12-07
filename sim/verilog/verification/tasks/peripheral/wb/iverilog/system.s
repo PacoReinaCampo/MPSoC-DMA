@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -42,27 +42,19 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/code/pkg/peripheral/peripheral_dma_pkg.sv
-
++incdir+../../../../../../../verification/tasks/library/peripheral/wb
+../../../../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv
 ../../../../../../../rtl/verilog/code/pkg/peripheral/wb/peripheral_wb_pkg.sv
-
-../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_wb.sv
-../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_nocres_wb.sv
-../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_req_wb.sv
+../../../../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv
 ../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_interface_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_req_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_nocres_wb.sv
+../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_wb.sv
 ../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_target_wb.sv
 ../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_top_wb.sv
-
-../../../../../../../rtl/verilog/code/peripheral/peripheral_arbiter_rr.sv
-../../../../../../../rtl/verilog/code/peripheral/peripheral_dma_initiator_nocreq.sv
-../../../../../../../rtl/verilog/code/peripheral/peripheral_dma_packet_buffer.sv
-../../../../../../../rtl/verilog/code/peripheral/peripheral_dma_request_table.sv
-
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_master_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_memory_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_slave_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_transactor_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/main/peripheral_tap_generator.sv
-../../../../../../../verification/tasks/library/peripheral/wb/main/peripheral_utils_testbench.sv
-../../../../../../../verification/tasks/library/peripheral/wb/main/peripheral_dma_testbench.sv
-../../../../../../../verification/tasks/library/peripheral/wb/main/peripheral_top_testbench.sv
+../../../../../../../verification/tasks/application/peripheral/wb/peripheral_dma_dut.sv
+../../../../../../../verification/tasks/application/peripheral/wb/peripheral_design.sv
+../../../../../../../verification/tasks/library/peripheral/wb/peripheral_testbench.sv

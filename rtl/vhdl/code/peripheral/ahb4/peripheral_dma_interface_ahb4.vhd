@@ -46,11 +46,12 @@ use ieee.numeric_std.all;
 
 use work.vhdl_pkg.all;
 use work.peripheral_dma_pkg.all;
+use work.peripheral_ahb4_pkg.all;
 
 entity peripheral_dma_interface_ahb4 is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
     TABLE_ENTRIES_PTRWIDTH : integer := 2;
     TILEID                 : integer := 0
@@ -59,13 +60,19 @@ entity peripheral_dma_interface_ahb4 is
     clk : in std_logic;
     rst : in std_logic;
 
-    ahb4_if_haddr     : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    ahb4_if_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    ahb4_if_hmastlock : in  std_logic;
-    ahb4_if_hsel      : in  std_logic;
-    ahb4_if_hwrite    : in  std_logic;
-    ahb4_if_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    ahb4_if_hready    : out std_logic;
+    ahb4_if_hsel      : in std_logic;
+    ahb4_if_haddr     : in std_logic_vector(ADDR_WIDTH-1 downto 0);
+    ahb4_if_hwdata    : in std_logic_vector(DATA_WIDTH-1 downto 0);
+    ahb4_if_hwrite    : in std_logic;
+    ahb4_if_hsize     : in std_logic_vector(2 downto 0);
+    ahb4_if_hburst    : in std_logic_vector(2 downto 0);
+    ahb4_if_hprot     : in std_logic_vector(3 downto 0);
+    ahb4_if_htrans    : in std_logic_vector(1 downto 0);
+    ahb4_if_hmastlock : in std_logic;
+
+    ahb4_if_hrdata : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    ahb4_if_hready : out std_logic;
+    ahb4_if_hresp  : out std_logic;
 
     if_write_req    : out std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
     if_write_pos    : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
@@ -87,37 +94,61 @@ architecture rtl of peripheral_dma_interface_ahb4 is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
+  signal hvalid_r : std_logic;
+  signal haddr_r  : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal hwrite_r : std_logic;
+
   signal if_valid_pos_sgn : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  if_write_req <= ('0' & ahb4_if_hrdata(DMA_REQFIELD_LADDR_WIDTH-1 downto 0) &
-                   ahb4_if_hrdata(DMA_REQFIELD_SIZE_WIDTH-1 downto 0) &
-                   ahb4_if_hrdata(DMA_REQFIELD_RTILE_WIDTH-1 downto 0) &
-                   ahb4_if_hrdata(DMA_REQFIELD_RADDR_WIDTH-1 downto 0) & ahb4_if_hrdata(0));
 
-  if_write_pos <= ahb4_if_haddr(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
-  if_write_en  <= ahb4_if_hmastlock and ahb4_if_hsel and ahb4_if_hwrite;
+  -- Capture AHB-Lite address phase when HSEL & HTRANS is NONSEQ/SEQ
+  processing_addr : process (clk)
+  begin
+    if (rising_edge(clk)) then
+      if (rst = '1') then
+        hvalid_r <= '0';
+        haddr_r  <= (others => '0');
+        hwrite_r <= '0';
+      else
+        hvalid_r <= ahb4_if_hsel and ahb4_if_htrans(1);
+        haddr_r  <= ahb4_if_haddr;
+        hwrite_r <= ahb4_if_hwrite;
+      end if;
+    end if;
+  end process;
 
-  if_valid_pos_sgn <= ahb4_if_haddr(TABLE_ENTRIES_PTRWIDTH+4 downto 5);  -- ptrwidth MUST be <= 7 (=128 entries)
-  if_valid_en      <= ahb4_if_hmastlock and ahb4_if_hsel and to_stdlogic(ahb4_if_haddr(4 downto 0) = "10100") and ahb4_if_hwrite;
-  if_validrd_en    <= ahb4_if_hmastlock and ahb4_if_hsel and to_stdlogic(ahb4_if_haddr(4 downto 0) = "10100") and not ahb4_if_hwrite;
-  if_valid_set     <= ahb4_if_hwrite or (not ahb4_if_hwrite and not done(to_integer(unsigned(if_valid_pos_sgn))));
+  ahb4_if_hready <= '1';
+  ahb4_if_hresp  <= HRESP_OKAY;
+
+  -- Data phase execution
+  if_write_req <= ('0' & ahb4_if_hwdata(DMA_REQFIELD_LADDR_WIDTH-1 downto 0) &
+                   ahb4_if_hwdata(DMA_REQFIELD_SIZE_WIDTH-1 downto 0) &
+                   ahb4_if_hwdata(DMA_REQFIELD_RTILE_WIDTH-1 downto 0) &
+                   ahb4_if_hwdata(DMA_REQFIELD_RADDR_WIDTH-1 downto 0) & ahb4_if_hwdata(0));
+
+  if_write_pos <= haddr_r(TABLE_ENTRIES_PTRWIDTH+4 downto 5);
+  if_write_en  <= hvalid_r and hwrite_r;
+
+  if_valid_pos_sgn <= haddr_r(TABLE_ENTRIES_PTRWIDTH+4 downto 5);
+  if_valid_en      <= hvalid_r and to_stdlogic(haddr_r(4 downto 0) = "10100") and hwrite_r;
+  if_validrd_en    <= hvalid_r and to_stdlogic(haddr_r(4 downto 0) = "10100") and not hwrite_r;
+  if_valid_set     <= hwrite_r or (not hwrite_r and not done(to_integer(unsigned(if_valid_pos_sgn))));
   if_valid_pos     <= if_valid_pos_sgn;
 
-  ahb4_if_hready <= ahb4_if_hmastlock and ahb4_if_hsel;
-
-  processing_0 : process (done, if_valid_pos_sgn)
+  processing_0 : process (hvalid_r, hwrite_r, haddr_r, done, if_valid_pos_sgn)
   begin
-    if (ahb4_if_haddr(4 downto 0) = "10100") then
-      ahb4_if_hwdata <= ((DATA_WIDTH-1 downto 0 => '0') & done(to_integer(unsigned(if_valid_pos_sgn))));
+    ahb4_if_hrdata <= (others => '0');
+    if (hvalid_r = '1' and hwrite_r = '0' and haddr_r(4 downto 0) = "10100") then
+      ahb4_if_hrdata <= ((DATA_WIDTH-1 downto 1 => '0') & done(to_integer(unsigned(if_valid_pos_sgn))));
     end if;
   end process;
 
   -- This assumes, that mask and address match
   generating_0 : for i in 0 to DMA_REQMASK_WIDTH - 1 generate
-    if_write_select(i) <= to_stdlogic(unsigned(ahb4_if_haddr(4 downto 2)) = to_unsigned(i, 3));
+    if_write_select(i) <= to_stdlogic(unsigned(haddr_r(4 downto 2)) = to_unsigned(i, 3));
   end generate;
 end rtl;

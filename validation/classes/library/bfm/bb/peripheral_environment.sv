@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Environment Class                                 //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,32 +39,28 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_environment;
-  // Agent method instantiation
   peripheral_agent      agent;
-
-  // ScoreBoard method instantiation
   peripheral_scoreboard scoreboard;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
   function new(virtual peripheral_design_if vif);
     monitor_to_scoreboard = new();
-
-    // Create agent method
-    agent                 = new(vif, monitor_to_scoreboard);
-
-    // Create scoreboard method
-    scoreboard            = new(monitor_to_scoreboard);
+    agent      = new(vif, monitor_to_scoreboard);
+    scoreboard = new(monitor_to_scoreboard);
   endfunction
 
   task run();
+    int expected_total;
+    expected_total = 2 * agent.generator.count + 1;
     fork
       agent.run();
       scoreboard.run();
-    join_any
+    join_none
 
-    wait (agent.generator.count == scoreboard.compare_cnt);
+    wait (scoreboard.compare_cnt == expected_total);
+    if (scoreboard.errors != 0)
+      $fatal(1, "Peripheral classes BB FAILED (%0d errors)", scoreboard.errors);
+    $display("Peripheral classes BB template PASS (%0d transactions)", scoreboard.compare_cnt);
     $finish;
   endtask
 endclass

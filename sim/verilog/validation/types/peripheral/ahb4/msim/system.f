@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -42,10 +42,16 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../validation/types/application/peripheral/ahb4/peripheral_types_design.vhd
-../../../../../../../validation/types/application/peripheral/ahb4/peripheral_types_design_pkg.vhd
-
-../../../../../../../validation/types/library/peripheral/ahb4/peripheral_types_model.vhd
-../../../../../../../validation/types/library/peripheral/ahb4/peripheral_types_model_pkg.vhd
-
-../../../../../../../validation/types/library/peripheral/ahb4/peripheral_types_testbench.vhd
+../../../../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv
+../../../../../../../rtl/verilog/code/pkg/peripheral/ahb4/peripheral_ahb4_pkg.sv
+../../../../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_interface_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_req_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_nocres_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_target_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_top_ahb4.sv
+../../../../../../../validation/types/application/peripheral/ahb4/peripheral_dma_dut.sv

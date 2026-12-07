@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -53,14 +53,17 @@ module peripheral_dma_interface_apb4 #(
   input clk,
   input rst,
 
-  input                  apb4_if_hsel,
-  input [ADDR_WIDTH-1:0] apb4_if_haddr,
-  input [DATA_WIDTH-1:0] apb4_if_hwdata,
-  input                  apb4_if_hwrite,
-  input                  apb4_if_hmastlock,
+  input                  apb4_if_psel,
+  input                  apb4_if_penable,
+  input [ADDR_WIDTH-1:0] apb4_if_paddr,
+  input                  apb4_if_pwrite,
+  input [DATA_WIDTH-1:0] apb4_if_pwdata,
+  input [           3:0] apb4_if_pstrb,
+  input [           2:0] apb4_if_pprot,
 
-  output reg [DATA_WIDTH-1:0] apb4_if_hrdata,
-  output                      apb4_if_hready,
+  output reg [DATA_WIDTH-1:0] apb4_if_prdata,
+  output                      apb4_if_pready,
+  output                      apb4_if_pslverr,
 
   output [DMA_REQUEST_WIDTH     -1:0] if_write_req,
   output [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos,
@@ -86,28 +89,30 @@ module peripheral_dma_interface_apb4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign if_write_req   = {apb4_if_hwdata[DMA_REQFIELD_LADDR_WIDTH-1:0], apb4_if_hwdata[DMA_REQFIELD_SIZE_WIDTH-1:0], apb4_if_hwdata[DMA_REQFIELD_RTILE_WIDTH-1:0], apb4_if_hwdata[DMA_REQFIELD_RADDR_WIDTH-1:0], apb4_if_hwdata[0]};
+  assign if_write_req    = {apb4_if_pwdata[DMA_REQFIELD_LADDR_WIDTH-1:0], apb4_if_pwdata[DMA_REQFIELD_SIZE_WIDTH-1:0], apb4_if_pwdata[DMA_REQFIELD_RTILE_WIDTH-1:0], apb4_if_pwdata[DMA_REQFIELD_RADDR_WIDTH-1:0], apb4_if_pwdata[0]};
 
-  assign if_write_pos   = apb4_if_haddr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
-  assign if_write_en    = apb4_if_hmastlock & apb4_if_hsel & apb4_if_hwrite;
+  assign if_write_pos    = apb4_if_paddr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
+  assign if_write_en     = apb4_if_psel & apb4_if_penable & apb4_if_pwrite;
 
-  assign if_valid_pos   = apb4_if_haddr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
-  assign if_valid_en    = apb4_if_hmastlock & apb4_if_hsel & (apb4_if_haddr[4:0] == 5'h14) & apb4_if_hwrite;
-  assign if_validrd_en  = apb4_if_hmastlock & apb4_if_hsel & (apb4_if_haddr[4:0] == 5'h14) & ~apb4_if_hwrite;
-  assign if_valid_set   = apb4_if_hwrite | (~apb4_if_hwrite & ~done[if_valid_pos]);
+  assign if_valid_pos    = apb4_if_paddr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
+  assign if_valid_en     = apb4_if_psel & apb4_if_penable & (apb4_if_paddr[4:0] == 5'h14) & apb4_if_pwrite;
+  assign if_validrd_en   = apb4_if_psel & apb4_if_penable & (apb4_if_paddr[4:0] == 5'h14) & ~apb4_if_pwrite;
+  assign if_valid_set    = apb4_if_pwrite | (~apb4_if_pwrite & ~done[if_valid_pos]);
 
-  assign apb4_if_hready = apb4_if_hmastlock & apb4_if_hsel;
+  assign apb4_if_pready  = 1'b1;
+  assign apb4_if_pslverr = 1'b0;
 
   always @(*) begin
-    if (apb4_if_haddr[4:0] == 5'h14) begin
-      apb4_if_hrdata = {31'h0, done[if_valid_pos]};
+    apb4_if_prdata = {DATA_WIDTH{1'b0}};
+    if (apb4_if_paddr[4:0] == 5'h14) begin
+      apb4_if_prdata = {31'h0, done[if_valid_pos]};
     end
   end
 
   // This assumes, that mask and address match
   generate
-    for (i = 0; i < DMA_REQMASK_WIDTH; i = i + 1) begin
-      assign if_write_select[i] = (apb4_if_haddr[4:2] == i);
+    for (i = 0; i < DMA_REQMASK_WIDTH; i = i + 1) begin : gen_write_select
+      assign if_write_select[i] = (apb4_if_paddr[4:2] == i[2:0]);
     end
   endgenerate
 endmodule

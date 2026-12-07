@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              TileLink UL Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -36,10 +36,12 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
+//   Michael Tempelmeier <michael.tempelmeier@tum.de>
 //   Stefan Wallentowitz <stefan@wallentowitz.de>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 import peripheral_dma_pkg::*;
+import peripheral_tl_pkg::*;
 
 module peripheral_dma_initiator_nocres_tl #(
   parameter ADDR_WIDTH = 32,
@@ -52,12 +54,12 @@ module peripheral_dma_initiator_nocres_tl #(
 
   parameter NOC_PACKET_SIZE = 16,
 
-  parameter STATE_WIDTH = 2,
-
-  parameter STATE_IDLE     = 2'b00,
-  parameter STATE_GET_ADDR = 2'b01,
-  parameter STATE_DATA     = 2'b10,
-  parameter STATE_GET_SIZE = 2'b11
+  parameter STATE_WIDTH    = 3,
+  parameter STATE_IDLE     = 3'b000,
+  parameter STATE_GET_ADDR = 3'b001,
+  parameter STATE_DATA_A   = 3'b010,
+  parameter STATE_GET_SIZE = 3'b011,
+  parameter STATE_DATA_D   = 3'b100
 ) (
   input clk,
   input rst,
@@ -66,18 +68,29 @@ module peripheral_dma_initiator_nocres_tl #(
   input                   noc_in_valid,
   output                  noc_in_ready,
 
-  // Wishbone interface for L2R data fetch
-  output reg                  biu_hsel,
-  output     [ADDR_WIDTH-1:0] biu_haddr,
-  output     [ADDR_WIDTH-1:0] biu_hwdata,
-  output reg                  biu_hwrite,
-  output reg [           2:0] biu_hburst,
-  output     [           3:0] biu_hprot,
-  output reg [           1:0] biu_htrans,
-  output reg                  biu_hmastlock,
+  // TileLink UL Channel A (Write Master Request)
+  output     [           2:0] tl_a_opcode,
+  output     [           2:0] tl_a_param,
+  output     [   TL_SZW-1:0]  tl_a_size,
+  output     [  TL_SRCW-1:0]  tl_a_source,
+  output     [ADDR_WIDTH-1:0] tl_a_address,
+  output     [   TL_DBW-1:0]  tl_a_mask,
+  output     [DATA_WIDTH-1:0] tl_a_data,
+  output                      tl_a_corrupt,
+  output reg                  tl_a_valid,
+  input                       tl_a_ready,
 
-  input [ADDR_WIDTH-1:0] biu_hrdata,
-  input                  biu_hready,
+  // TileLink UL Channel D (Write Master Response)
+  input      [           2:0] tl_d_opcode,
+  input      [           2:0] tl_d_param,
+  input      [   TL_SZW-1:0]  tl_d_size,
+  input      [  TL_SRCW-1:0]  tl_d_source,
+  input                       tl_d_sink,
+  input                       tl_d_denied,
+  input      [DATA_WIDTH-1:0] tl_d_data,
+  input                       tl_d_corrupt,
+  input                       tl_d_valid,
+  output reg                  tl_d_ready,
 
   output reg [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output reg                              ctrl_done_en
@@ -87,19 +100,15 @@ module peripheral_dma_initiator_nocres_tl #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  // State registers and next state logic
   reg  [           STATE_WIDTH-1:0] state;
   reg  [           STATE_WIDTH-1:0] nxt_state;
-  reg  [           ADDR_WIDTH -1:0] resp_address;
-  reg  [           ADDR_WIDTH -1:0] nxt_resp_address;
+  reg  [            ADDR_WIDTH-1:0] resp_address;
+  reg  [            ADDR_WIDTH-1:0] nxt_resp_address;
   reg                               last_packet_of_response;
   reg                               nxt_last_packet_of_response;
   reg  [TABLE_ENTRIES_PTRWIDTH-1:0] resp_id;
   reg  [TABLE_ENTRIES_PTRWIDTH-1:0] nxt_resp_id;
 
-  // There is a buffer between the NoC input and the wishbone
-  // handling by the state machine. Those are the connection signals
-  // from buffer to wishbone
   wire [            FLIT_WIDTH-1:0] buf_flit;
   wire                              buf_valid;
   reg                               buf_ready;
@@ -110,21 +119,22 @@ module peripheral_dma_initiator_nocres_tl #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Input buffer that stores flits until we have one complete packet
   peripheral_dma_packet_buffer #(
     .FIFO_DEPTH(NOC_PACKET_SIZE)
   ) dma_packet_buffer (
     .clk(clk),
     .rst(rst),
 
-    // Inputs
-    .in_flit (noc_in_flit[FLIT_WIDTH-1:0]),
-    .in_valid(noc_in_valid),
-    .in_ready(noc_in_ready),
-
-    // Outputs
+    // Out
     .out_flit (buf_flit[FLIT_WIDTH-1:0]),
     .out_valid(buf_valid),
     .out_ready(buf_ready),
+
+    // In
+    .in_flit (noc_in_flit[FLIT_WIDTH-1:0]),
+    .in_valid(noc_in_valid),
+    .in_ready(noc_in_ready),
 
     .out_size()
   );
@@ -132,50 +142,43 @@ module peripheral_dma_initiator_nocres_tl #(
   // Is this the last flit of a packet?
   assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
 
-  assign biu_haddr    = resp_address;  // alias
+  // TileLink UL Channel A static fields (PutFullData request)
+  assign tl_a_opcode  = TL_A_PUT_FULL_DATA;
+  assign tl_a_param   = 3'b000;
+  assign tl_a_size    = TL_SIZE_WORD;
+  assign tl_a_source  = 8'h01;
+  assign tl_a_address = resp_address;
+  assign tl_a_mask    = 4'b1111;
+  assign tl_a_data    = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
+  assign tl_a_corrupt = 1'b0;
 
-  assign biu_hwdata   = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
-
-  // We only do word transfers
-  assign biu_hprot    = 4'hf;
-
-  // Next state, wishbone combinatorial signals and counting
+  // Next state, counting, control signals
   always @(*) begin
-    // Signal defaults
-    biu_hsel                   = 1'b0;
-    biu_hmastlock              = 1'b0;
-    biu_hwrite                 = 1'b0;
-    biu_htrans                 = 2'b00;
-    biu_hburst                 = 3'b000;
-
-    ctrl_done_en                = 1'b0;
-    ctrl_done_pos               = 0;
-
-    // Default values are old values
     nxt_resp_id                 = resp_id;
     nxt_resp_address            = resp_address;
     nxt_last_packet_of_response = last_packet_of_response;
-
+    tl_a_valid                  = 1'b0;
+    tl_d_ready                  = 1'b0;
+    ctrl_done_en                = 1'b0;
+    ctrl_done_pos               = 0;
     buf_ready                   = 1'b0;
 
     case (state)
       STATE_IDLE: begin
-        buf_ready = 1'b1;
+        buf_ready                   = 1'b1;
+        nxt_resp_id                 = buf_flit[PACKET_ID_MSB:PACKET_ID_LSB];
+        nxt_last_packet_of_response = buf_flit[PACKET_RESP_LAST];
         if (buf_valid) begin
-          nxt_resp_id                 = buf_flit[PACKET_ID_MSB:PACKET_ID_LSB];
-          nxt_last_packet_of_response = buf_flit[PACKET_RESP_LAST];
           if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_L2R_RESP) begin
-            nxt_state     = STATE_IDLE;
             ctrl_done_en  = 1'b1;
             ctrl_done_pos = nxt_resp_id;
+            nxt_state     = STATE_IDLE;
           end else if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_R2L_RESP) begin
             nxt_state = STATE_GET_SIZE;
           end else begin
-            // now we have a problem...
-            // must not happen
             nxt_state = STATE_IDLE;
           end
-        end else begin  // if (buf_valid)
+        end else begin
           nxt_state = STATE_IDLE;
         end
       end
@@ -186,19 +189,25 @@ module peripheral_dma_initiator_nocres_tl #(
       STATE_GET_ADDR: begin
         buf_ready        = 1'b1;
         nxt_resp_address = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
-        nxt_state        = STATE_DATA;
-      end
-      STATE_DATA: begin
-        if (buf_last_flit) begin
-          biu_hburst = 3'b111;
+        if (buf_valid) begin
+          nxt_state = STATE_DATA_A;
         end else begin
-          biu_hburst = 3'b010;
+          nxt_state = STATE_GET_ADDR;
         end
-        biu_htrans    = 2'b00;
-        biu_hmastlock = 1'b1;
-        biu_hsel      = 1'b1;
-        biu_hwrite    = 1'b1;
-        if (biu_hready) begin
+      end
+      STATE_DATA_A: begin
+        // TileLink Channel A PutFullData request
+        tl_a_valid = 1'b1;
+        if (tl_a_ready) begin
+          nxt_state = STATE_DATA_D;
+        end else begin
+          nxt_state = STATE_DATA_A;
+        end
+      end
+      STATE_DATA_D: begin
+        // TileLink Channel D AccessAck response
+        tl_d_ready = 1'b1;
+        if (tl_d_valid) begin
           nxt_resp_address = resp_address + 4;
           buf_ready        = 1'b1;
           if (buf_last_flit) begin
@@ -208,11 +217,11 @@ module peripheral_dma_initiator_nocres_tl #(
               ctrl_done_pos = resp_id;
             end
           end else begin
-            nxt_state = STATE_DATA;
+            nxt_state = STATE_DATA_A;
           end
         end else begin
           buf_ready = 1'b0;
-          nxt_state = STATE_DATA;
+          nxt_state = STATE_DATA_D;
         end
       end
       default: begin
@@ -224,8 +233,8 @@ module peripheral_dma_initiator_nocres_tl #(
   always @(posedge clk) begin
     if (rst) begin
       state                   <= STATE_IDLE;
-      resp_address            <= 0;
-      last_packet_of_response <= 0;
+      resp_address            <= 32'h0;
+      last_packet_of_response <= 1'b0;
       resp_id                 <= 0;
     end else begin
       state                   <= nxt_state;

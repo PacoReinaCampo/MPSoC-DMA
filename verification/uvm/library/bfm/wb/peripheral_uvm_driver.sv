@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Driver Class                                          //
+//              WishBone B4 Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,102 +39,39 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
-  // Virtual Interface
+  `uvm_component_utils(peripheral_uvm_driver)
   virtual peripheral_design_if vif;
 
-  // Utility declaration
-  `uvm_component_utils(peripheral_uvm_driver)
-
-  // Constructor
   function new(string name = "peripheral_uvm_driver", uvm_component parent = null);
     super.new(name, parent);
   endfunction
 
-  // Build phase
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
-    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif)) begin
-      `uvm_fatal(get_type_name(), "Not set at top level");
-    end
+    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
+      `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
-  // Run phase
   task run_phase(uvm_phase phase);
+    peripheral_uvm_sequence_item tr;
     forever begin
-      // Driver to the DUT
-      seq_item_port.get_next_item(req);
-
-      // Single Write Transaction
-      write_phase_single();
-
-      // Single Read Transaction
-      read_phase_single();
-
+      seq_item_port.get_next_item(tr);
+      @(negedge vif.wb_clk_i);
+      vif.wb_adr_i = tr.addr;
+      vif.wb_dat_i = tr.wdata;
+      vif.wb_sel_i = tr.strb;
+      vif.wb_we_i  = tr.is_write;
+      vif.wb_cyc_i = 1'b1;
+      vif.wb_stb_i = 1'b1;
+      vif.wb_cti_i = CTI_CLASSIC;
+      vif.wb_bte_i = BTE_LINEAR;
+      @(posedge vif.wb_clk_i);
+      while (vif.wb_ack_o !== 1'b1 && vif.wb_err_o !== 1'b1) @(posedge vif.wb_clk_i);
+      @(negedge vif.wb_clk_i);
+      vif.wb_cyc_i = 1'b0;
+      vif.wb_stb_i = 1'b0;
+      @(posedge vif.wb_clk_i);
       seq_item_port.item_done();
-    end
-  endtask
-
-  // Task: Single Write Transaction
-  task write_phase_single;
-    begin
-      // Operate in a synchronous manner
-      @(posedge vif.aclk);
-
-      // Address Phase
-      vif.awid    <= 0;
-      vif.awadr   <= AXI_ADDRESS_TEST;
-      vif.awvalid <= 1;
-      vif.awlen   <= AXI_BURST_LENGTH_1;
-      vif.awsize  <= AXI_BURST_SIZE_WORD;
-      vif.awburst <= AXI_BURST_TYPE_FIXED;
-      vif.awlock  <= AXI_LOCK_NORMAL;
-      vif.awcache <= 0;
-      vif.awprot  <= AXI_PROTECTION_NORMAL;
-      @(posedge vif.awready);
-
-      // Data Phase
-      vif.awvalid <= 0;
-      vif.awadr   <= 'bX;
-      vif.wid     <= 0;
-      vif.wvalid  <= 1;
-      vif.wrdata  <= req.wrdata;
-      vif.wstrb   <= 4'hF;
-      vif.wlast   <= 1;
-      @(posedge vif.wready);
-
-      // Response Phase
-      vif.wid    <= 0;
-      vif.wvalid <= 0;
-      vif.wrdata <= 'bX;
-      vif.wstrb  <= 0;
-      vif.wlast  <= 0;
-    end
-  endtask
-
-  // Task: Single Read Transaction
-  task read_phase_single;
-    begin
-      // Address Phase
-      vif.arid    <= 0;
-      vif.araddr  <= AXI_ADDRESS_TEST;
-      vif.arvalid <= 1;
-      vif.arlen   <= AXI_BURST_LENGTH_1;
-      vif.arsize  <= AXI_BURST_SIZE_WORD;
-      vif.arlock  <= AXI_LOCK_NORMAL;
-      vif.arcache <= 0;
-      vif.arprot  <= AXI_PROTECTION_NORMAL;
-      vif.rready  <= 0;
-      @(posedge vif.arready);
-
-      // Data Phase
-      vif.arvalid <= 0;
-      vif.rready  <= 1;
-      @(posedge vif.rvalid);
-
-      vif.rready <= 0;
-      @(negedge vif.rvalid);
-
-      vif.araddr <= 'bx;
     end
   endtask
 endclass

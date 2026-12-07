@@ -1,5 +1,5 @@
-ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/axi4/peripheral_types_design.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/axi4/peripheral_types_design_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/axi4/peripheral_types_model.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/axi4/peripheral_types_model_pkg.vhd
-ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/axi4/peripheral_types_testbench.vhd
+set -e
+ghdl -a --std=08 ../../../../../../../rtl/vhdl/code/pkg/peripheral/axi4/peripheral_axi4_pkg.vhd
+ghdl -a --std=08 ../../../../../../../validation/types/application/bfm/axi4/peripheral_design.vhd
+ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/axi4/peripheral_model.vhd
+ghdl -a --std=08 ../../../../../../../validation/types/library/bfm/axi4/peripheral_testbench.vhd

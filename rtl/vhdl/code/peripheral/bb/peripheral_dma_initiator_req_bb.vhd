@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              WishBone Bus Interface                                        --
+--              BackBone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -48,23 +48,18 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_initiator_req_bb is
   generic (
-    ADDR_WIDTH : integer := 64;
-    DATA_WIDTH : integer := 64
+    ADDR_WIDTH : integer := 32;
+    DATA_WIDTH : integer := 32
     );
   port (
     clk : in std_logic;
     rst : in std_logic;
 
-    wb_req_ack_i : in  std_logic;
-    wb_req_cyc_o : out std_logic;
-    wb_req_stb_o : out std_logic;
-    wb_req_we_o  : out std_logic;
-    wb_req_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_req_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_req_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    wb_req_cti_o : out std_logic_vector(2 downto 0);
-    wb_req_bte_o : out std_logic_vector(1 downto 0);
-    wb_req_sel_o : out std_logic_vector(3 downto 0);
+    bb_req_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    bb_req_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    bb_req_en_o   : out std_logic;
+    bb_req_we_o   : out std_logic;
+    bb_req_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
 
     req_start      : in  std_logic;
     req_is_l2r     : in  std_logic;
@@ -81,7 +76,7 @@ architecture rtl of peripheral_dma_initiator_req_bb is
   -- Constants
   ------------------------------------------------------------------------------
 
-  -- Wishbone state machine
+  -- BackBone state machine
   constant WB_REQ_WIDTH : integer := 2;
 
   constant WB_REQ_IDLE : std_logic_vector(1 downto 0) := "00";
@@ -98,11 +93,11 @@ architecture rtl of peripheral_dma_initiator_req_bb is
   ------------------------------------------------------------------------------
 
   -- State logic
-  signal wb_req_state     : std_logic_vector(WB_REQ_WIDTH-1 downto 0);
+  signal bb_req_state     : std_logic_vector(WB_REQ_WIDTH-1 downto 0);
   signal nxt_bb_req_state : std_logic_vector(WB_REQ_WIDTH-1 downto 0);
 
   -- Counter for the state machine for loaded words
-  signal wb_req_count     : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
+  signal bb_req_count     : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
   signal nxt_bb_req_count : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
 
   -- The wishbone data fetch and the NoC interface are seperated by a FIFO.
@@ -136,12 +131,12 @@ architecture rtl of peripheral_dma_initiator_req_bb is
   function reduce_nor (
     reduce_nor_in : std_logic_vector
     ) return std_logic is
-    variable reduce_nor_out : std_logic := '0';
+    variable reduce_or_out : std_logic := '0';
   begin
     for i in reduce_nor_in'range loop
-      reduce_nor_out := reduce_nor_out nor reduce_nor_in(i);
+      reduce_or_out := reduce_or_out or reduce_nor_in(i);
     end loop;
-    return reduce_nor_out;
+    return not reduce_or_out;
   end reduce_nor;
 
 begin
@@ -209,40 +204,32 @@ begin
     end if;
   end process;
 
-  -- Wishbone interface logic
+  -- BackBone interface logic
 
   -- Statically zero (this interface reads)
-  wb_req_dat_o <= X"0000_0000";
-  wb_req_we_o  <= '0';
-
-  -- We only support full (aligned) word transfers
-  wb_req_sel_o <= "1111";
-
-  -- We only need linear bursts
-  wb_req_bte_o <= "00";
+  bb_req_din_o <= (others => '0');
+  bb_req_we_o  <= '0';
 
   -- The input to the fifo is the data from the bus
-  data_fifo_in <= wb_req_dat_i;
+  data_fifo_in <= bb_req_dout_i;
 
   -- Next state, wishbone combinatorial signals and counting
-  processing_2 : process (wb_req_state)
+  processing_2 : process (bb_req_state, bb_req_count, req_start, req_is_l2r, req_laddr, req_size, data_fifo_ready)
   begin
     -- Signal defaults
-    nxt_bb_req_count <= wb_req_count;
-    wb_req_stb_o     <= '0';
-    wb_req_cyc_o     <= '0';
+    nxt_bb_req_count <= bb_req_count;
+    bb_req_en_o      <= '0';
     data_fifo_push   <= '0';
 
-    wb_req_adr_o <= (others => 'X');
-    wb_req_cti_o <= "000";
+    bb_req_addr_o <= (others => 'X');
 
-    case ((wb_req_state)) is
+    case (bb_req_state) is
       when WB_REQ_IDLE =>
         -- We are idle'ing
 
         -- Always reset counter
-
         nxt_bb_req_count <= (others => '0');
+
         if (req_start = '1' and req_is_l2r = '1') then
           -- start when new request is handled and it is a L2R
           -- request. Direct transition to data fetching from bus,
@@ -254,43 +241,26 @@ begin
       when WB_REQ_DATA =>
         -- We get data from the bus
 
-        -- Signal cycle and strobe. We do bursts, but don't insert
-        -- wait states, so both of them are always equal.
-        wb_req_stb_o <= '1';
-        wb_req_cyc_o <= '1';
+        -- Signal enable
+        bb_req_en_o <= '1';
 
         -- The address is the base address plus the counter
         -- Counter counts words, not bytes
-        wb_req_adr_o <= std_logic_vector(unsigned(req_laddr)+(unsigned(wb_req_count) sll 2));
+        bb_req_addr_o <= std_logic_vector(unsigned(req_laddr)+(resize(unsigned(bb_req_count), ADDR_WIDTH) sll 2));
 
-        if (data_fifo_ready = '0' or (unsigned(wb_req_count) = unsigned(req_size)-to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2))) then
-          -- If fifo gets full next cycle, do cycle termination
-          wb_req_cti_o <= "111";
-        else  -- As long as we can also store the _next_ element in
-          -- the fifo, signal we are in an incrementing burst
-          wb_req_cti_o <= "010";
-        end if;
+        -- increment word counter
+        nxt_bb_req_count <= std_logic_vector(unsigned(bb_req_count)+to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2));
+        -- signal push to data fifo
+        data_fifo_push   <= '1';
 
-        if (wb_req_ack_i = '1') then
-          -- When this request was successfull..
-
-          -- increment word counter
-          nxt_bb_req_count <= std_logic_vector(unsigned(wb_req_count)+to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2));
-          -- signal push to data fifo
-          data_fifo_push   <= '1';
-
-          if (unsigned(wb_req_count) = unsigned(req_size)-to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2)) then
-            -- This was the last word
-            nxt_bb_req_state <= WB_REQ_IDLE;
-          elsif (data_fifo_ready = '1') then
-            -- when FIFO can still get data, we stay here
-            nxt_bb_req_state <= WB_REQ_DATA;
-          else  -- .. otherwise we wait for FIFO to become ready
-            nxt_bb_req_state <= WB_REQ_WAIT;
-          end if;
-        else                            -- if (wb_req_ack_i)
-          -- ..otherwise we still wait for the acknowledgement
+        if (unsigned(bb_req_count) = unsigned(req_size)-to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2)) then
+          -- This was the last word
+          nxt_bb_req_state <= WB_REQ_IDLE;
+        elsif (data_fifo_ready = '1') then
+          -- when FIFO can still get data, we stay here
           nxt_bb_req_state <= WB_REQ_DATA;
+        else                            -- .. otherwise we wait for FIFO to become ready
+          nxt_bb_req_state <= WB_REQ_WAIT;
         end if;
       when WB_REQ_WAIT =>
         -- Waiting for FIFO to accept new data
@@ -310,11 +280,11 @@ begin
   begin
     if (rising_edge(clk)) then
       if (rst = '1') then
-        wb_req_state <= WB_REQ_IDLE;
-        wb_req_count <= (others => '0');
+        bb_req_state <= WB_REQ_IDLE;
+        bb_req_count <= (others => '0');
       else
-        wb_req_state <= nxt_bb_req_state;
-        wb_req_count <= nxt_bb_req_count;
+        bb_req_state <= nxt_bb_req_state;
+        bb_req_count <= nxt_bb_req_count;
       end if;
     end if;
   end process;

@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              UVM Peripheral Sequence                       //
+//              BackBone Bus Interface                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,20 +39,53 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item req;
-
-  // Utility declaration
   `uvm_object_utils(peripheral_uvm_sequence)
 
-  // Constructor
-  function new(string name = "sequence");
+  function new(string name = "peripheral_uvm_sequence");
     super.new(name);
   endfunction
 
-  // Sequence body
+  task automatic issue(
+    peripheral_uvm_sequence_item::op_e op,
+    bit [31:0] addr,
+    bit [31:0] data,
+    bit check = 1'b0,
+    bit [31:0] exp = 32'h0
+  );
+    peripheral_uvm_sequence_item req;
+    req = peripheral_uvm_sequence_item::type_id::create("req");
+    start_item(req);
+    req.op         = op;
+    req.addr       = addr;
+    req.wdata      = data;
+    req.check_data = check;
+    req.expected   = exp;
+    finish_item(req);
+  endtask
+
   task body();
-    `uvm_info(get_type_name(), "Base Sequence: Inside Body", UVM_LOW);
-    `uvm_do(req);
+    // 1. Initialize Tile 0 local RAM
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0100, 32'h1111_0001);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0104, 32'h2222_0002);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0108, 32'h3333_0003);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_010C, 32'h4444_0004);
+    issue(peripheral_uvm_sequence_item::OP_READ,  32'h0000_0100, 32'h0, 1'b1, 32'h1111_0001);
+
+    // 2. Program DMA Entry 0 for L2R transfer
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0000, 32'h0000_0000);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0004, 32'h0000_0004);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0008, 32'h0000_0001);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_000C, 32'h0000_0020);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0010, 32'h0000_0000);
+    issue(peripheral_uvm_sequence_item::OP_WRITE, 32'h0000_0014, 32'h0000_0001);
+
+    // 3. Poll DMA done
+    issue(peripheral_uvm_sequence_item::OP_POLL,  32'h0000_0014, 32'h0, 1'b1, 32'h0000_0001);
+
+    // 4. Verify Tile 1 local RAM
+    issue(peripheral_uvm_sequence_item::OP_READ,  32'h0000_0220, 32'h0, 1'b1, 32'h1111_0001);
+    issue(peripheral_uvm_sequence_item::OP_READ,  32'h0000_0224, 32'h0, 1'b1, 32'h2222_0002);
+    issue(peripheral_uvm_sequence_item::OP_READ,  32'h0000_0228, 32'h0, 1'b1, 32'h3333_0003);
+    issue(peripheral_uvm_sequence_item::OP_READ,  32'h0000_022C, 32'h0, 1'b1, 32'h4444_0004);
   endtask
 endclass

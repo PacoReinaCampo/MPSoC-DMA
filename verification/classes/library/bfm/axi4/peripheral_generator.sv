@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Generator Class                                   //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -39,24 +40,35 @@
 
 class peripheral_generator;
   int count;
+  mailbox #(peripheral_transaction) generator_to_driver;
 
-  mailbox generator_to_driver;
-
-  // Transaction method instantiation
-  peripheral_transaction transaction;
-
-  // Constructor
-  function new(mailbox generator_to_driver);
+  function new(mailbox #(peripheral_transaction) generator_to_driver);
     this.generator_to_driver = generator_to_driver;
   endfunction
 
-  task run;
-    repeat (count) begin
-      // Create transaction method
-      transaction = new();
+  task run();
+    peripheral_transaction wr_tr, rd_tr;
+    // Directed + constrained-random write/read pairs
+    for (int i = 0; i < count; i++) begin
+      wr_tr = new();
+      if (!wr_tr.randomize()) $fatal(1, "Randomization failed");
+      wr_tr.is_write = 1'b1;
+      wr_tr.strb     = (i == 0) ? 4'b1111 : ((i == 1) ? 4'b0101 : 4'b1111);
+      generator_to_driver.put(wr_tr);
 
-      void'(transaction.randomize());
-      generator_to_driver.put(transaction);
+      rd_tr = new();
+      rd_tr.addr     = wr_tr.addr;
+      rd_tr.wdata    = '0;
+      rd_tr.strb     = 4'b1111;
+      rd_tr.is_write = 1'b0;
+      generator_to_driver.put(rd_tr);
     end
+    // Out-of-range / unselected check
+    rd_tr = new();
+    rd_tr.addr     = 32'h0000_0400;
+    rd_tr.wdata    = '0;
+    rd_tr.strb     = 4'b1111;
+    rd_tr.is_write = 1'b0;
+    generator_to_driver.put(rd_tr);
   endtask
 endclass

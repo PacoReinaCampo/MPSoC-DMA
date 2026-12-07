@@ -52,9 +52,9 @@ use work.peripheral_dma_pkg.all;
 entity peripheral_dma_packet_buffer is
   generic (
     DATA_WIDTH : integer   := 32;
-    FLIT_WIDTH : integer   := 34;
+    FLIT_WIDTH : integer   := DATA_WIDTH + 2;
     FIFO_DEPTH : integer   := 16;
-    SIZE_WIDTH : integer   := integer(log2(real(17)));
+    SIZE_WIDTH : integer   := integer(ceil(log2(real(17))));
     READY      : std_logic := '0';
     BUSY       : std_logic := '1'
     );
@@ -127,13 +127,15 @@ begin
   in_is_last <= to_stdlogic(in_flit_type = FLIT_TYPE_LAST) or
                 to_stdlogic(in_flit_type = FLIT_TYPE_SINGLE);
 
-  processing_0 : process (fifo_write_ptr, valid_flits)
+  processing_0 : process (fifo_write_ptr)
+    variable valid_flits_v : std_logic_vector(FIFO_DEPTH-1 downto 0);
   begin
     -- Set first element
-    valid_flits(FIFO_DEPTH-1) <= fifo_write_ptr(FIFO_DEPTH);
+    valid_flits_v(FIFO_DEPTH-1) := fifo_write_ptr(FIFO_DEPTH);
     for i in FIFO_DEPTH-2 downto 0 loop
-      valid_flits(i) <= fifo_write_ptr(i+1) or valid_flits(i+1);
+      valid_flits_v(i) := fifo_write_ptr(i+1) or valid_flits_v(i+1);
     end loop;
+    valid_flits <= valid_flits_v;
   end process;
 
   full_packet <= reduce_or(last_flits(FIFO_DEPTH-1 downto 0) and valid_flits);
@@ -146,24 +148,28 @@ begin
 
   in_ready <= not fifo_write_ptr(FIFO_DEPTH);
 
-  processing_1 : process (s)
+  processing_1 : process (last_flits)
+    variable s_v     : std_logic_vector(SIZE_WIDTH-1 downto 0);
+    variable found_v : std_logic;
   begin
-    s     <= (others => '0');
-    found <= '0';
+    s_v     := (others => '0');
+    found_v := '0';
     for k in 0 to FIFO_DEPTH - 1 loop
-      if (last_flits(k) = '1' and found = '0') then
-        s     <= std_logic_vector(to_unsigned(1+k, SIZE_WIDTH));
-        found <= '1';
+      if (last_flits(k) = '1' and found_v = '0') then
+        s_v     := std_logic_vector(to_unsigned(1+k, SIZE_WIDTH));
+        found_v := '1';
       end if;
     end loop;
-    out_size <= s;
+    s        <= s_v;
+    found    <= found_v;
+    out_size <= s_v;
   end process;
 
   processing_2 : process (clk)
   begin
     if (rising_edge(clk)) then
       if (rst = '1') then
-      -- fifo_write_ptr <= std_logic_vector(to_unsigned(1, FIFO_DEPTH));
+        fifo_write_ptr <= std_logic_vector(to_unsigned(1, FIFO_DEPTH+1));
       elsif (push = '1' and pop = '0') then
         fifo_write_ptr <= std_logic_vector(unsigned(fifo_write_ptr) sll 1);
       elsif (push = '0' and pop = '1') then
@@ -178,7 +184,7 @@ begin
       if (rst = '1') then
         last_flits <= (others => '0');
       else
-        for i in 0 to FIFO_DEPTH-1 - 1 loop
+        for i in 0 to FIFO_DEPTH-2 loop
           if (pop = '1') then
             if (push = '1' and fifo_write_ptr(i+1) = '1') then
               fifo_data(i)  <= in_flit;
@@ -191,16 +197,16 @@ begin
             fifo_data(i)  <= in_flit;
             last_flits(i) <= in_is_last;
           end if;
-          -- for (i=0;i<FIFO_DEPTH-1;i=i+1)
-          -- Handle last element
-          if (pop = '1' and push = '1' and fifo_write_ptr(i+1) = '1') then
-            fifo_data(i)  <= in_flit;
-            last_flits(i) <= in_is_last;
-          elsif (push = '1' and fifo_write_ptr(i) = '1') then
-            fifo_data(i)  <= in_flit;
-            last_flits(i) <= in_is_last;
-          end if;
         end loop;
+        -- for (i=0;i<FIFO_DEPTH-1;i=i+1)
+        -- Handle last element
+        if (pop = '1' and push = '1' and fifo_write_ptr(FIFO_DEPTH) = '1') then
+          fifo_data(FIFO_DEPTH-1)  <= in_flit;
+          last_flits(FIFO_DEPTH-1) <= in_is_last;
+        elsif (push = '1' and fifo_write_ptr(FIFO_DEPTH-1) = '1') then
+          fifo_data(FIFO_DEPTH-1)  <= in_flit;
+          last_flits(FIFO_DEPTH-1) <= in_is_last;
+        end if;
       end if;
     end if;
   end process;

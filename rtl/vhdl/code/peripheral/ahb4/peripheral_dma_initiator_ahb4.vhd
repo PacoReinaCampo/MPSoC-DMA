@@ -49,18 +49,16 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_initiator_ahb4 is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16
     );
   port (
-    -- parameters
     clk           : in  std_logic;
     rst           : in  std_logic;
-    -- Control read (request) interface
     ctrl_read_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
     ctrl_read_req : in  std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
 
@@ -78,29 +76,35 @@ entity peripheral_dma_initiator_ahb4 is
     noc_in_valid : in  std_logic;
     noc_in_ready : out std_logic;
 
-    -- Wishbone interface for L2R data fetch
-    ahb4_req_hready    : in  std_logic;
-    ahb4_req_hmastlock : out std_logic;
+    -- AHB-Lite interface for L2R data fetch
     ahb4_req_hsel      : out std_logic;
-    ahb4_req_hwrite    : out std_logic;
-    ahb4_req_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    ahb4_req_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
     ahb4_req_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    ahb4_req_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    ahb4_req_hwrite    : out std_logic;
+    ahb4_req_hsize     : out std_logic_vector(2 downto 0);
     ahb4_req_hburst    : out std_logic_vector(2 downto 0);
-    ahb4_req_htrans    : out std_logic_vector(1 downto 0);
     ahb4_req_hprot     : out std_logic_vector(3 downto 0);
+    ahb4_req_htrans    : out std_logic_vector(1 downto 0);
+    ahb4_req_hmastlock : out std_logic;
 
-    -- Wishbone interface for L2R data fetch
-    ahb4_res_hready    : in  std_logic;
-    ahb4_res_hmastlock : out std_logic;
+    ahb4_req_hrdata : in std_logic_vector(DATA_WIDTH-1 downto 0);
+    ahb4_req_hready : in std_logic;
+    ahb4_req_hresp  : in std_logic;
+
+    -- AHB-Lite interface for R2L data store
     ahb4_res_hsel      : out std_logic;
-    ahb4_res_hwrite    : out std_logic;
-    ahb4_res_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    ahb4_res_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
     ahb4_res_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    ahb4_res_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    ahb4_res_hwrite    : out std_logic;
+    ahb4_res_hsize     : out std_logic_vector(2 downto 0);
     ahb4_res_hburst    : out std_logic_vector(2 downto 0);
+    ahb4_res_hprot     : out std_logic_vector(3 downto 0);
     ahb4_res_htrans    : out std_logic_vector(1 downto 0);
-    ahb4_res_hprot     : out std_logic_vector(3 downto 0)
+    ahb4_res_hmastlock : out std_logic;
+
+    ahb4_res_hrdata : in std_logic_vector(DATA_WIDTH-1 downto 0);
+    ahb4_res_hready : in std_logic;
+    ahb4_res_hresp  : in std_logic
     );
 end peripheral_dma_initiator_ahb4;
 
@@ -116,27 +120,27 @@ architecture rtl of peripheral_dma_initiator_ahb4 is
       DATA_WIDTH : integer := 32
       );
     port (
-      clk : in std_logic;
-      rst : in std_logic;
-
-      ahb4_req_hready    : in  std_logic;
-      ahb4_req_hmastlock : out std_logic;
+      clk                : in  std_logic;
+      rst                : in  std_logic;
       ahb4_req_hsel      : out std_logic;
-      ahb4_req_hwrite    : out std_logic;
-      ahb4_req_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      ahb4_req_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
       ahb4_req_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      ahb4_req_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      ahb4_req_hwrite    : out std_logic;
+      ahb4_req_hsize     : out std_logic_vector(2 downto 0);
       ahb4_req_hburst    : out std_logic_vector(2 downto 0);
-      ahb4_req_htrans    : out std_logic_vector(1 downto 0);
       ahb4_req_hprot     : out std_logic_vector(3 downto 0);
-
-      req_start      : in  std_logic;
-      req_is_l2r     : in  std_logic;
-      req_size       : in  std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
-      req_laddr      : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      req_data_valid : out std_logic;
-      req_data       : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      req_data_ready : in  std_logic
+      ahb4_req_htrans    : out std_logic_vector(1 downto 0);
+      ahb4_req_hmastlock : out std_logic;
+      ahb4_req_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      ahb4_req_hready    : in  std_logic;
+      ahb4_req_hresp     : in  std_logic;
+      req_start          : in  std_logic;
+      req_is_l2r         : in  std_logic;
+      req_size           : in  std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
+      req_laddr          : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+      req_data_valid     : out std_logic;
+      req_data           : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      req_data_ready     : in  std_logic
       );
   end component;
 
@@ -145,32 +149,21 @@ architecture rtl of peripheral_dma_initiator_ahb4 is
       ADDR_WIDTH             : integer := 32;
       DATA_WIDTH             : integer := 32;
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
       );
     port (
-      -- flits per packet
-      clk : in std_logic;
-      rst : in std_logic;
-
-      -- NOC-Interface
-      noc_out_flit  : out std_logic_vector(FLIT_WIDTH-1 downto 0);
-      noc_out_valid : out std_logic;
-      noc_out_ready : in  std_logic;
-
-      -- Control read (request) interface
-      ctrl_read_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
-      ctrl_read_req : in  std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
-
-      valid : in std_logic_vector(TABLE_ENTRIES-1 downto 0);
-
-      -- Feedback from response path
-      ctrl_done_pos : in std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
-      ctrl_done_en  : in std_logic;
-
-
-      -- Interface to wishbone request
+      clk            : in  std_logic;
+      rst            : in  std_logic;
+      noc_out_flit   : out std_logic_vector(FLIT_WIDTH-1 downto 0);
+      noc_out_valid  : out std_logic;
+      noc_out_ready  : in  std_logic;
+      ctrl_read_pos  : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+      ctrl_read_req  : in  std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
+      valid          : in  std_logic_vector(TABLE_ENTRIES-1 downto 0);
+      ctrl_done_pos  : in  std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+      ctrl_done_en   : in  std_logic;
       req_start      : out std_logic;
       req_laddr      : out std_logic_vector(ADDR_WIDTH-1 downto 0);
       req_data_valid : in  std_logic;
@@ -181,51 +174,47 @@ architecture rtl of peripheral_dma_initiator_ahb4 is
       );
   end component;
 
-  component peripheral_dma_initiator_ahb4_nocres
+  component peripheral_dma_initiator_nocres_ahb4
     generic (
-      ADDR_WIDTH             : integer := 32;
-      DATA_WIDTH             : integer := 32;
-      FLIT_WIDTH             : integer := FLIT_WIDTH;
-      TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
-      NOC_PACKET_SIZE        : integer := 16;
-      STATE_WIDTH            : integer := 2;
-
-      STATE_IDLE     : std_logic_vector(1 downto 0) := "00";
-      STATE_GET_ADDR : std_logic_vector(1 downto 0) := "01";
-      STATE_DATA     : std_logic_vector(1 downto 0) := "10";
-      STATE_GET_SIZE : std_logic_vector(1 downto 0) := "11"
+      ADDR_WIDTH             : integer                      := 32;
+      DATA_WIDTH             : integer                      := 32;
+      FLIT_WIDTH             : integer                      := 34;
+      TABLE_ENTRIES          : integer                      := 4;
+      TABLE_ENTRIES_PTRWIDTH : integer                      := integer(ceil(log2(real(4))));
+      NOC_PACKET_SIZE        : integer                      := 16;
+      STATE_WIDTH            : integer                      := 3;
+      STATE_IDLE             : std_logic_vector(2 downto 0) := "000";
+      STATE_GET_ADDR         : std_logic_vector(2 downto 0) := "001";
+      STATE_DATA_ADDR        : std_logic_vector(2 downto 0) := "010";
+      STATE_GET_SIZE         : std_logic_vector(2 downto 0) := "011";
+      STATE_DATA             : std_logic_vector(2 downto 0) := "100"
       );
     port (
-      clk : in std_logic;
-      rst : in std_logic;
-
-      noc_in_flit  : in  std_logic_vector(FLIT_WIDTH-1 downto 0);
-      noc_in_valid : in  std_logic;
-      noc_in_ready : out std_logic;
-
-      -- Wishbone interface for L2R data fetch
-      ahb4_hready    : in  std_logic;
-      ahb4_hmastlock : out std_logic;
+      clk            : in  std_logic;
+      rst            : in  std_logic;
+      noc_in_flit    : in  std_logic_vector(FLIT_WIDTH-1 downto 0);
+      noc_in_valid   : in  std_logic;
+      noc_in_ready   : out std_logic;
       ahb4_hsel      : out std_logic;
-      ahb4_hwrite    : out std_logic;
-      ahb4_hrdata    : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      ahb4_hwdata    : out std_logic_vector(ADDR_WIDTH-1 downto 0);
       ahb4_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      ahb4_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      ahb4_hwrite    : out std_logic;
+      ahb4_hsize     : out std_logic_vector(2 downto 0);
       ahb4_hburst    : out std_logic_vector(2 downto 0);
-      ahb4_htrans    : out std_logic_vector(1 downto 0);
       ahb4_hprot     : out std_logic_vector(3 downto 0);
-
-      ctrl_done_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
-      ctrl_done_en  : out std_logic
+      ahb4_htrans    : out std_logic_vector(1 downto 0);
+      ahb4_hmastlock : out std_logic;
+      ahb4_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      ahb4_hready    : in  std_logic;
+      ahb4_hresp     : in  std_logic;
+      ctrl_done_pos  : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+      ctrl_done_en   : out std_logic
       );
   end component;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-
-  -- Beginning of automatic wires (for undeclared instantiated-module outputs)
   signal req_data       : std_logic_vector(DATA_WIDTH-1 downto 0);
   signal req_data_ready : std_logic;
   signal req_data_valid : std_logic;
@@ -243,23 +232,27 @@ begin
   ------------------------------------------------------------------------------
 
   ahb4_initiator_req : peripheral_dma_initiator_req_ahb4
+    generic map (
+      ADDR_WIDTH => ADDR_WIDTH,
+      DATA_WIDTH => DATA_WIDTH
+      )
     port map (
-      -- Outputs
-      ahb4_req_hmastlock => ahb4_req_hmastlock,
       ahb4_req_hsel      => ahb4_req_hsel,
-      ahb4_req_hwrite    => ahb4_req_hwrite,
-      ahb4_req_hwdata    => ahb4_req_hwdata(DATA_WIDTH-1 downto 0),
       ahb4_req_haddr     => ahb4_req_haddr(ADDR_WIDTH-1 downto 0),
+      ahb4_req_hwdata    => ahb4_req_hwdata(DATA_WIDTH-1 downto 0),
+      ahb4_req_hwrite    => ahb4_req_hwrite,
+      ahb4_req_hsize     => ahb4_req_hsize(2 downto 0),
       ahb4_req_hburst    => ahb4_req_hburst(2 downto 0),
-      ahb4_req_htrans    => ahb4_req_htrans(1 downto 0),
       ahb4_req_hprot     => ahb4_req_hprot(3 downto 0),
+      ahb4_req_htrans    => ahb4_req_htrans(1 downto 0),
+      ahb4_req_hmastlock => ahb4_req_hmastlock,
       req_data_valid     => req_data_valid,
       req_data           => req_data(DATA_WIDTH-1 downto 0),
-      -- Inputs
       clk                => clk,
       rst                => rst,
-      ahb4_req_hready    => ahb4_req_hready,
       ahb4_req_hrdata    => ahb4_req_hrdata(DATA_WIDTH-1 downto 0),
+      ahb4_req_hready    => ahb4_req_hready,
+      ahb4_req_hresp     => ahb4_req_hresp,
       req_start          => req_start,
       req_is_l2r         => req_is_l2r,
       req_size           => req_size(DMA_REQFIELD_SIZE_WIDTH-3 downto 0),
@@ -269,11 +262,14 @@ begin
 
   initiator_nocreq : peripheral_dma_initiator_nocreq
     generic map (
-      TILEID          => TILEID,
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
-      -- Outputs
       noc_out_flit   => noc_out_flit(FLIT_WIDTH-1 downto 0),
       noc_out_valid  => noc_out_valid,
       ctrl_read_pos  => ctrl_read_pos,
@@ -282,7 +278,6 @@ begin
       req_data_ready => req_data_ready,
       req_is_l2r     => req_is_l2r,
       req_size       => req_size(DMA_REQFIELD_SIZE_WIDTH-3 downto 0),
-      -- Inputs
       clk            => clk,
       rst            => rst,
       noc_out_ready  => noc_out_ready,
@@ -294,30 +289,34 @@ begin
       req_data       => req_data(DATA_WIDTH-1 downto 0)
       );
 
-  ahb4_initiator_nocres : peripheral_dma_initiator_ahb4_nocres
+  ahb4_initiator_nocres : peripheral_dma_initiator_nocres_ahb4
     generic map (
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
-      -- Outputs
       noc_in_ready   => noc_in_ready,
-      ahb4_hmastlock => ahb4_res_hmastlock,                      -- Templated
-      ahb4_hsel      => ahb4_res_hsel,                           -- Templated
-      ahb4_hwrite    => ahb4_res_hwrite,                         -- Templated
-      ahb4_hwdata    => ahb4_res_hwdata(DATA_WIDTH-1 downto 0),  -- Templated
-      ahb4_haddr     => ahb4_res_haddr(ADDR_WIDTH-1 downto 0),   -- Templated
-      ahb4_hburst    => ahb4_res_hburst(2 downto 0),             -- Templated
-      ahb4_htrans    => ahb4_res_htrans(1 downto 0),             -- Templated
-      ahb4_hprot     => ahb4_res_hprot(3 downto 0),              -- Templated
+      ahb4_hsel      => ahb4_res_hsel,
+      ahb4_haddr     => ahb4_res_haddr(ADDR_WIDTH-1 downto 0),
+      ahb4_hwdata    => ahb4_res_hwdata(DATA_WIDTH-1 downto 0),
+      ahb4_hwrite    => ahb4_res_hwrite,
+      ahb4_hsize     => ahb4_res_hsize(2 downto 0),
+      ahb4_hburst    => ahb4_res_hburst(2 downto 0),
+      ahb4_hprot     => ahb4_res_hprot(3 downto 0),
+      ahb4_htrans    => ahb4_res_htrans(1 downto 0),
+      ahb4_hmastlock => ahb4_res_hmastlock,
       ctrl_done_pos  => ctrl_done_pos_sgn,
       ctrl_done_en   => ctrl_done_en_sgn,
-      -- Inputs
       clk            => clk,
       rst            => rst,
       noc_in_flit    => noc_in_flit(FLIT_WIDTH-1 downto 0),
       noc_in_valid   => noc_in_valid,
-      ahb4_hready    => ahb4_res_hready,                         -- Templated
-      ahb4_hrdata    => ahb4_res_hrdata(DATA_WIDTH-1 downto 0)   -- Templated
+      ahb4_hrdata    => ahb4_res_hrdata(DATA_WIDTH-1 downto 0),
+      ahb4_hready    => ahb4_res_hready,
+      ahb4_hresp     => ahb4_res_hresp
       );
 
   ctrl_done_pos <= ctrl_done_pos_sgn;

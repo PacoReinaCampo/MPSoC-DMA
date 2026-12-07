@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -45,10 +45,10 @@
 all: build simulate
 
 build:
-	xvhdl -prj system.prj
+	xelab peripheral_types_testbench -prj system.prj -timescale 1ns/1ps
 
 simulate:
-	xelab peripheral_types_testbench
+	xelab peripheral_types_testbench -prj system.prj -timescale 1ns/1ps
 	xsim -R peripheral_types_testbench
 
 clean:

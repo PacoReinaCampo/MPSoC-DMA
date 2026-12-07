@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -36,6 +36,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
+//   Michael Tempelmeier <michael.tempelmeier@tum.de>
 //   Stefan Wallentowitz <stefan@wallentowitz.de>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -52,12 +53,12 @@ module peripheral_dma_initiator_nocres_apb4 #(
 
   parameter NOC_PACKET_SIZE = 16,
 
-  parameter STATE_WIDTH = 2,
-
-  parameter STATE_IDLE     = 2'b00,
-  parameter STATE_GET_ADDR = 2'b01,
-  parameter STATE_DATA     = 2'b10,
-  parameter STATE_GET_SIZE = 2'b11
+  parameter STATE_WIDTH       = 3,
+  parameter STATE_IDLE        = 3'b000,
+  parameter STATE_GET_ADDR    = 3'b001,
+  parameter STATE_DATA_SETUP  = 3'b010,
+  parameter STATE_GET_SIZE    = 3'b011,
+  parameter STATE_DATA_ACCESS = 3'b100
 ) (
   input clk,
   input rst,
@@ -66,18 +67,18 @@ module peripheral_dma_initiator_nocres_apb4 #(
   input                   noc_in_valid,
   output                  noc_in_ready,
 
-  // Wishbone interface for L2R data fetch
-  output reg                  apb4_hsel,
-  output     [ADDR_WIDTH-1:0] apb4_haddr,
-  output     [ADDR_WIDTH-1:0] apb4_hwdata,
-  output reg                  apb4_hwrite,
-  output reg [           2:0] apb4_hburst,
-  output     [           3:0] apb4_hprot,
-  output reg [           1:0] apb4_htrans,
-  output reg                  apb4_hmastlock,
+  // APB4 interface for L2R data store
+  output reg                  apb4_psel,
+  output reg                  apb4_penable,
+  output     [ADDR_WIDTH-1:0] apb4_paddr,
+  output reg                  apb4_pwrite,
+  output     [DATA_WIDTH-1:0] apb4_pwdata,
+  output     [           3:0] apb4_pstrb,
+  output     [           2:0] apb4_pprot,
 
-  input [ADDR_WIDTH-1:0] apb4_hrdata,
-  input                  apb4_hready,
+  input [DATA_WIDTH-1:0] apb4_prdata,
+  input                  apb4_pready,
+  input                  apb4_pslverr,
 
   output reg [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output reg                              ctrl_done_en
@@ -90,16 +91,16 @@ module peripheral_dma_initiator_nocres_apb4 #(
   // State registers and next state logic
   reg  [           STATE_WIDTH-1:0] state;
   reg  [           STATE_WIDTH-1:0] nxt_state;
-  reg  [           ADDR_WIDTH -1:0] resp_address;
-  reg  [           ADDR_WIDTH -1:0] nxt_resp_address;
+  reg  [            ADDR_WIDTH-1:0] resp_address;
+  reg  [            ADDR_WIDTH-1:0] nxt_resp_address;
   reg                               last_packet_of_response;
   reg                               nxt_last_packet_of_response;
   reg  [TABLE_ENTRIES_PTRWIDTH-1:0] resp_id;
   reg  [TABLE_ENTRIES_PTRWIDTH-1:0] nxt_resp_id;
 
-  // There is a buffer between the NoC input and the wishbone
+  // There is a buffer between the NoC input and the APB4
   // handling by the state machine. Those are the connection signals
-  // from buffer to wishbone
+  // from buffer to APB4
   wire [            FLIT_WIDTH-1:0] buf_flit;
   wire                              buf_valid;
   reg                               buf_ready;
@@ -110,21 +111,22 @@ module peripheral_dma_initiator_nocres_apb4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Input buffer that stores flits until we have one complete packet
   peripheral_dma_packet_buffer #(
     .FIFO_DEPTH(NOC_PACKET_SIZE)
   ) dma_packet_buffer (
     .clk(clk),
     .rst(rst),
 
-    // Inputs
-    .in_flit (noc_in_flit[FLIT_WIDTH-1:0]),
-    .in_valid(noc_in_valid),
-    .in_ready(noc_in_ready),
-
-    // Outputs
+    // Out
     .out_flit (buf_flit[FLIT_WIDTH-1:0]),
     .out_valid(buf_valid),
     .out_ready(buf_ready),
+
+    // In
+    .in_flit (noc_in_flit[FLIT_WIDTH-1:0]),
+    .in_valid(noc_in_valid),
+    .in_ready(noc_in_ready),
 
     .out_size()
   );
@@ -132,42 +134,43 @@ module peripheral_dma_initiator_nocres_apb4 #(
   // Is this the last flit of a packet?
   assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
 
-  assign apb4_haddr    = resp_address;  // alias
+  // The intermediate store a FIFO of three elements
+  //
+  // There should be no combinatorial path from input to output, so
+  // that it takes one cycle before the wishbone interface starts
+  // writing values from NoC. Additionally, the flits from NoC are
+  // extracted here.
 
-  assign apb4_hwdata   = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
+  // APB4 signal generation
+  assign apb4_pstrb  = 4'b1111;
+  assign apb4_pprot  = 3'b000;
+  assign apb4_pwdata = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
+  assign apb4_paddr  = resp_address;
 
-  // We only do word transfers
-  assign apb4_hprot    = 4'hf;
-
-  // Next state, wishbone combinatorial signals and counting
+  // Next state, counting, control signals
   always @(*) begin
-    // Signal defaults
-    apb4_hsel                   = 1'b0;
-    apb4_hmastlock              = 1'b0;
-    apb4_hwrite                 = 1'b0;
-    apb4_htrans                 = 2'b00;
-    apb4_hburst                 = 3'b000;
-
-    ctrl_done_en                = 1'b0;
-    ctrl_done_pos               = 0;
-
     // Default values are old values
     nxt_resp_id                 = resp_id;
     nxt_resp_address            = resp_address;
     nxt_last_packet_of_response = last_packet_of_response;
-
+    // Default control signals
+    apb4_psel                   = 1'b0;
+    apb4_penable                = 1'b0;
+    apb4_pwrite                 = 1'b0;
+    ctrl_done_en                = 1'b0;
+    ctrl_done_pos               = 0;
     buf_ready                   = 1'b0;
 
     case (state)
       STATE_IDLE: begin
-        buf_ready = 1'b1;
+        buf_ready                   = 1'b1;
+        nxt_resp_id                 = buf_flit[PACKET_ID_MSB:PACKET_ID_LSB];
+        nxt_last_packet_of_response = buf_flit[PACKET_RESP_LAST];
         if (buf_valid) begin
-          nxt_resp_id                 = buf_flit[PACKET_ID_MSB:PACKET_ID_LSB];
-          nxt_last_packet_of_response = buf_flit[PACKET_RESP_LAST];
           if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_L2R_RESP) begin
-            nxt_state     = STATE_IDLE;
             ctrl_done_en  = 1'b1;
             ctrl_done_pos = nxt_resp_id;
+            nxt_state     = STATE_IDLE;
           end else if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_R2L_RESP) begin
             nxt_state = STATE_GET_SIZE;
           end else begin
@@ -175,7 +178,7 @@ module peripheral_dma_initiator_nocres_apb4 #(
             // must not happen
             nxt_state = STATE_IDLE;
           end
-        end else begin  // if (buf_valid)
+        end else begin
           nxt_state = STATE_IDLE;
         end
       end
@@ -186,19 +189,25 @@ module peripheral_dma_initiator_nocres_apb4 #(
       STATE_GET_ADDR: begin
         buf_ready        = 1'b1;
         nxt_resp_address = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
-        nxt_state        = STATE_DATA;
-      end
-      STATE_DATA: begin
-        if (buf_last_flit) begin
-          apb4_hburst = 3'b111;
+        if (buf_valid) begin
+          nxt_state = STATE_DATA_SETUP;
         end else begin
-          apb4_hburst = 3'b010;
+          nxt_state = STATE_GET_ADDR;
         end
-        apb4_htrans    = 2'b00;
-        apb4_hmastlock = 1'b1;
-        apb4_hsel      = 1'b1;
-        apb4_hwrite    = 1'b1;
-        if (apb4_hready) begin
+      end
+      STATE_DATA_SETUP: begin
+        // APB4 Setup phase
+        apb4_psel    = 1'b1;
+        apb4_penable = 1'b0;
+        apb4_pwrite  = 1'b1;
+        nxt_state    = STATE_DATA_ACCESS;
+      end
+      STATE_DATA_ACCESS: begin
+        // APB4 Access phase
+        apb4_psel    = 1'b1;
+        apb4_penable = 1'b1;
+        apb4_pwrite  = 1'b1;
+        if (apb4_pready) begin
           nxt_resp_address = resp_address + 4;
           buf_ready        = 1'b1;
           if (buf_last_flit) begin
@@ -208,11 +217,11 @@ module peripheral_dma_initiator_nocres_apb4 #(
               ctrl_done_pos = resp_id;
             end
           end else begin
-            nxt_state = STATE_DATA;
+            nxt_state = STATE_DATA_SETUP;
           end
         end else begin
           buf_ready = 1'b0;
-          nxt_state = STATE_DATA;
+          nxt_state = STATE_DATA_ACCESS;
         end
       end
       default: begin
@@ -224,8 +233,8 @@ module peripheral_dma_initiator_nocres_apb4 #(
   always @(posedge clk) begin
     if (rst) begin
       state                   <= STATE_IDLE;
-      resp_address            <= 0;
-      last_packet_of_response <= 0;
+      resp_address            <= 32'h0;
+      last_packet_of_response <= 1'b0;
       resp_id                 <= 0;
     end else begin
       state                   <= nxt_state;

@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Monitor Class                                     //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,48 +39,28 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_monitor;
-  // Interface instantiation
   virtual peripheral_design_if vif;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard, virtual peripheral_design_if vif);
-    this.vif = vif;
-
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    this.vif = vif;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction obs;
     forever begin
-      // Transaction method instantiation
-      peripheral_transaction monitor_transaction;
-
-      // Create transaction method
-      monitor_transaction = new();
-
       @(posedge vif.mclk);
-
-      monitor_transaction.addr = vif.addr;
-      monitor_transaction.din  = vif.din;
-      monitor_transaction.dout = vif.dout;
-      monitor_transaction.cen  = vif.cen;
-      monitor_transaction.wen  = vif.wen;
-
-      @(posedge vif.mclk);
-      monitor_transaction.cen  = vif.cen;
-
-      @(posedge vif.mclk);
-      monitor_transaction.addr = vif.addr;
-      monitor_transaction.din  = vif.din;
-      monitor_transaction.dout = vif.dout;
-      monitor_transaction.cen  = vif.cen;
-      monitor_transaction.wen  = vif.wen;
-
-      @(posedge vif.mclk);
-      monitor_transaction.cen  = vif.cen;
-
-      monitor_to_scoreboard.put(monitor_transaction);
+      if (!vif.puc_rst && vif.per_en) begin
+        obs = new();
+        obs.addr     = vif.per_addr;
+        obs.is_write = (|vif.per_we);
+        obs.strb     = vif.per_we;
+        obs.wdata    = vif.per_din;
+        obs.rdata    = vif.per_dout;
+        obs.err      = 1'b0;
+        monitor_to_scoreboard.put(obs);
+      end
     end
   endtask
 endclass

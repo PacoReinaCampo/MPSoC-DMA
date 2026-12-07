@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              AMBA4 AXI-Lite Bus Interface                                  --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -38,7 +38,7 @@
 --------------------------------------------------------------------------------
 -- Author(s):
 --   Michael Tempelmeier <michael.tempelmeier@tum.de>
---   Stefan Wallentowitz <stefan.wallentowitz@tum.de>
+--   Stefan Wallentowitz <stefan@wallentowitz.de>
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
@@ -48,17 +48,19 @@ use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
 use work.peripheral_dma_pkg.all;
+use work.peripheral_axi4_pkg.all;
 
 entity peripheral_dma_top_axi4 is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH : integer := 32;
+    DATA_WIDTH : integer := 32;
+
     TABLE_ENTRIES          : integer := 4;
     TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16;
     GENERATE_INTERRUPT     : integer := 1
-    );
+  );
   port (
     clk : in std_logic;
     rst : in std_logic;
@@ -79,29 +81,58 @@ entity peripheral_dma_top_axi4 is
     noc_out_res_valid : out std_logic;
     noc_out_res_ready : in  std_logic;
 
-    axi4_if_haddr     : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    axi4_if_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    axi4_if_hmastlock : in  std_logic;
-    axi4_if_hsel      : in  std_logic;
-    axi4_if_hwrite    : in  std_logic;
-    axi4_if_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    axi4_if_hready    : out std_logic;
-    axi4_if_hresp     : out std_logic;
+    -- AXI4-Lite Slave Interface (DMA Configuration)
+    axi4_if_awaddr  : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+    axi4_if_awprot  : in  std_logic_vector(2 downto 0);
+    axi4_if_awvalid : in  std_logic;
+    axi4_if_awready : out std_logic;
 
-    axi4_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    axi4_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    axi4_hmastlock : out std_logic;
-    axi4_hsel      : out std_logic;
-    axi4_hprot     : out std_logic_vector(3 downto 0);
-    axi4_hwrite    : out std_logic;
-    axi4_hsize     : out std_logic_vector(2 downto 0);
-    axi4_hburst    : out std_logic_vector(2 downto 0);
-    axi4_htrans    : out std_logic_vector(1 downto 0);
-    axi4_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    axi4_hready    : in  std_logic;
+    axi4_if_wdata  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    axi4_if_wstrb  : in  std_logic_vector(3 downto 0);
+    axi4_if_wvalid : in  std_logic;
+    axi4_if_wready : out std_logic;
+
+    axi4_if_bresp  : out std_logic_vector(1 downto 0);
+    axi4_if_bvalid : out std_logic;
+    axi4_if_bready : in  std_logic;
+
+    axi4_if_araddr  : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+    axi4_if_arprot  : in  std_logic_vector(2 downto 0);
+    axi4_if_arvalid : in  std_logic;
+    axi4_if_arready : out std_logic;
+
+    axi4_if_rdata  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    axi4_if_rresp  : out std_logic_vector(1 downto 0);
+    axi4_if_rvalid : out std_logic;
+    axi4_if_rready : in  std_logic;
+
+    -- AXI4-Lite Master Interface (Local Memory)
+    axi4_awaddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    axi4_awprot  : out std_logic_vector(2 downto 0);
+    axi4_awvalid : out std_logic;
+    axi4_awready : in  std_logic;
+
+    axi4_wdata  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    axi4_wstrb  : out std_logic_vector(3 downto 0);
+    axi4_wvalid : out std_logic;
+    axi4_wready : in  std_logic;
+
+    axi4_bresp  : in  std_logic_vector(1 downto 0);
+    axi4_bvalid : in  std_logic;
+    axi4_bready : out std_logic;
+
+    axi4_araddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    axi4_arprot  : out std_logic_vector(2 downto 0);
+    axi4_arvalid : out std_logic;
+    axi4_arready : in  std_logic;
+
+    axi4_rdata  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    axi4_rresp  : in  std_logic_vector(1 downto 0);
+    axi4_rvalid : in  std_logic;
+    axi4_rready : out std_logic;
 
     irq : out std_logic_vector(TABLE_ENTRIES-1 downto 0)
-    );
+  );
 end peripheral_dma_top_axi4;
 
 architecture rtl of peripheral_dma_top_axi4 is
@@ -112,37 +143,54 @@ architecture rtl of peripheral_dma_top_axi4 is
 
   component peripheral_dma_interface_axi4
     generic (
-      ADDR_WIDTH             : integer := 32;
-      DATA_WIDTH             : integer := 32;
+      ADDR_WIDTH : integer := 32;
+      DATA_WIDTH : integer := 32;
+
       TABLE_ENTRIES          : integer := 4;
       TABLE_ENTRIES_PTRWIDTH : integer := 2;
-      TILEID                 : integer := 0
-      );
+
+      TILEID : integer := 0
+    );
     port (
       clk : in std_logic;
       rst : in std_logic;
 
-      axi4_if_haddr     : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      axi4_if_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_if_hmastlock : in  std_logic;
-      axi4_if_hsel      : in  std_logic;
-      axi4_if_hwrite    : in  std_logic;
-      axi4_if_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_if_hready    : out std_logic;
+      axi4_if_awaddr  : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_if_awprot  : in  std_logic_vector(2 downto 0);
+      axi4_if_awvalid : in  std_logic;
+      axi4_if_awready : out std_logic;
+
+      axi4_if_wdata  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_if_wstrb  : in  std_logic_vector(3 downto 0);
+      axi4_if_wvalid : in  std_logic;
+      axi4_if_wready : out std_logic;
+
+      axi4_if_bresp  : out std_logic_vector(1 downto 0);
+      axi4_if_bvalid : out std_logic;
+      axi4_if_bready : in  std_logic;
+
+      axi4_if_araddr  : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_if_arprot  : in  std_logic_vector(2 downto 0);
+      axi4_if_arvalid : in  std_logic;
+      axi4_if_arready : out std_logic;
+
+      axi4_if_rdata  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_if_rresp  : out std_logic_vector(1 downto 0);
+      axi4_if_rvalid : out std_logic;
+      axi4_if_rready : in  std_logic;
 
       if_write_req    : out std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
       if_write_pos    : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       if_write_select : out std_logic_vector(DMA_REQMASK_WIDTH-1 downto 0);
       if_write_en     : out std_logic;
 
-      -- Interface read (status) interface
       if_valid_pos  : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       if_valid_set  : out std_logic;
       if_valid_en   : out std_logic;
       if_validrd_en : out std_logic;
 
       done : in std_logic_vector(TABLE_ENTRIES-1 downto 0)
-      );
+    );
   end component;
 
   component peripheral_dma_request_table
@@ -150,12 +198,11 @@ architecture rtl of peripheral_dma_top_axi4 is
       TABLE_ENTRIES          : integer := 4;
       TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
       GENERATE_INTERRUPT     : integer := 1
-      );
+    );
     port (
       clk : in std_logic;
       rst : in std_logic;
 
-      -- Interface write (request) interface
       if_write_req    : in std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
       if_write_pos    : in std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       if_write_select : in std_logic_vector(DMA_REQMASK_WIDTH-1 downto 0);
@@ -166,106 +213,41 @@ architecture rtl of peripheral_dma_top_axi4 is
       if_valid_en   : in std_logic;
       if_validrd_en : in std_logic;
 
-      -- Control read (request) interface
       ctrl_read_req : out std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
       ctrl_read_pos : in  std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
 
-      -- Control write (status) interface
       ctrl_done_pos : in std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       ctrl_done_en  : in std_logic;
 
-      -- All valid bits of the entries
       valid : out std_logic_vector(TABLE_ENTRIES-1 downto 0);
       done  : out std_logic_vector(TABLE_ENTRIES-1 downto 0);
 
       irq : out std_logic_vector(TABLE_ENTRIES-1 downto 0)
-      );
+    );
   end component;
 
   component peripheral_dma_initiator_axi4
     generic (
-      ADDR_WIDTH             : integer := 32;
-      DATA_WIDTH             : integer := 32;
-      TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
-      TILEID                 : integer := 0;
-      NOC_PACKET_SIZE        : integer := 16
-      );
-    port (
-      -- parameters
-      clk           : in  std_logic;
-      rst           : in  std_logic;
-      -- Control read (request) interface
-      ctrl_read_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
-      ctrl_read_req : in  std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
-
-      ctrl_done_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
-      ctrl_done_en  : out std_logic;
-
-      valid : in std_logic_vector(TABLE_ENTRIES-1 downto 0);
-
-      -- NOC-Interface
-      noc_out_flit  : out std_logic_vector(FLIT_WIDTH-1 downto 0);
-      noc_out_valid : out std_logic;
-      noc_out_ready : in  std_logic;
-
-      noc_in_flit  : in  std_logic_vector(FLIT_WIDTH-1 downto 0);
-      noc_in_valid : in  std_logic;
-      noc_in_ready : out std_logic;
-
-      -- Wishbone interface for L2R data fetch
-      axi4_req_hready    : in  std_logic;
-      axi4_req_hmastlock : out std_logic;
-      axi4_req_hsel      : out std_logic;
-      axi4_req_hwrite    : out std_logic;
-      axi4_req_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_req_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_req_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      axi4_req_hburst    : out std_logic_vector(2 downto 0);
-      axi4_req_htrans    : out std_logic_vector(1 downto 0);
-      axi4_req_hprot     : out std_logic_vector(3 downto 0);
-
-      -- Wishbone interface for L2R data fetch
-      axi4_res_hready    : in  std_logic;
-      axi4_res_hmastlock : out std_logic;
-      axi4_res_hsel      : out std_logic;
-      axi4_res_hwrite    : out std_logic;
-      axi4_res_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_res_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_res_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      axi4_res_hburst    : out std_logic_vector(2 downto 0);
-      axi4_res_htrans    : out std_logic_vector(1 downto 0);
-      axi4_res_hprot     : out std_logic_vector(3 downto 0)
-      );
-  end component;
-
-  component peripheral_dma_target_axi4
-    generic (
-      ADDR_WIDTH  : integer := 32;
-      DATA_WIDTH  : integer := 32;
-      FLIT_WIDTH  : integer := FLIT_WIDTH;
-      STATE_WIDTH : integer := 4;
-
-      STATE_IDLE         : std_logic_vector(3 downto 0) := "0000";
-      STATE_L2R_GETADDR  : std_logic_vector(3 downto 0) := "0001";
-      STATE_L2R_DATA     : std_logic_vector(3 downto 0) := "0010";
-      STATE_L2R_SENDRESP : std_logic_vector(3 downto 0) := "0011";
-      STATE_R2L_GETLADDR : std_logic_vector(3 downto 0) := "0100";
-      STATE_R2L_GETRADDR : std_logic_vector(3 downto 0) := "0101";
-      STATE_R2L_GENHDR   : std_logic_vector(3 downto 0) := "0110";
-      STATE_R2L_GENADDR  : std_logic_vector(3 downto 0) := "0111";
-      STATE_R2L_DATA     : std_logic_vector(3 downto 0) := "1000";
+      ADDR_WIDTH : integer := 32;
+      DATA_WIDTH : integer := 32;
 
       TABLE_ENTRIES          : integer := 4;
       TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
-      );
+    );
     port (
       clk : in std_logic;
       rst : in std_logic;
 
-      -- NOC-Interface
+      ctrl_read_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+      ctrl_read_req : in  std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
+
+      valid : in std_logic_vector(TABLE_ENTRIES-1 downto 0);
+
+      ctrl_done_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+      ctrl_done_en  : out std_logic;
+
       noc_out_flit  : out std_logic_vector(FLIT_WIDTH-1 downto 0);
       noc_out_valid : out std_logic;
       noc_out_ready : in  std_logic;
@@ -274,23 +256,121 @@ architecture rtl of peripheral_dma_top_axi4 is
       noc_in_valid : in  std_logic;
       noc_in_ready : out std_logic;
 
-      -- Wishbone interface for L2R data store
-      axi4_hready    : in  std_logic;
-      axi4_hmastlock : out std_logic;
-      axi4_hsel      : out std_logic;
-      axi4_hwrite    : out std_logic;
-      axi4_hrdata    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_hwdata    : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      axi4_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      axi4_hprot     : out std_logic_vector(3 downto 0);
-      axi4_hburst    : out std_logic_vector(2 downto 0);
-      axi4_htrans    : out std_logic_vector(1 downto 0)
-      );
+      axi4_req_awaddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_req_awprot  : out std_logic_vector(2 downto 0);
+      axi4_req_awvalid : out std_logic;
+      axi4_req_awready : in  std_logic;
+
+      axi4_req_wdata  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_req_wstrb  : out std_logic_vector(3 downto 0);
+      axi4_req_wvalid : out std_logic;
+      axi4_req_wready : in  std_logic;
+
+      axi4_req_bresp  : in  std_logic_vector(1 downto 0);
+      axi4_req_bvalid : in  std_logic;
+      axi4_req_bready : out std_logic;
+
+      axi4_req_araddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_req_arprot  : out std_logic_vector(2 downto 0);
+      axi4_req_arvalid : out std_logic;
+      axi4_req_arready : in  std_logic;
+
+      axi4_req_rdata  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_req_rresp  : in  std_logic_vector(1 downto 0);
+      axi4_req_rvalid : in  std_logic;
+      axi4_req_rready : out std_logic;
+
+      axi4_res_awaddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_res_awprot  : out std_logic_vector(2 downto 0);
+      axi4_res_awvalid : out std_logic;
+      axi4_res_awready : in  std_logic;
+
+      axi4_res_wdata  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_res_wstrb  : out std_logic_vector(3 downto 0);
+      axi4_res_wvalid : out std_logic;
+      axi4_res_wready : in  std_logic;
+
+      axi4_res_bresp  : in  std_logic_vector(1 downto 0);
+      axi4_res_bvalid : in  std_logic;
+      axi4_res_bready : out std_logic;
+
+      axi4_res_araddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_res_arprot  : out std_logic_vector(2 downto 0);
+      axi4_res_arvalid : out std_logic;
+      axi4_res_arready : in  std_logic;
+
+      axi4_res_rdata  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_res_rresp  : in  std_logic_vector(1 downto 0);
+      axi4_res_rvalid : in  std_logic;
+      axi4_res_rready : out std_logic
+    );
+  end component;
+
+  component peripheral_dma_target_axi4
+    generic (
+      ADDR_WIDTH : integer := 32;
+      DATA_WIDTH : integer := 32;
+
+      FLIT_WIDTH         : integer                      := 34;
+      STATE_WIDTH        : integer                      := 4;
+      STATE_IDLE         : std_logic_vector(3 downto 0) := "0000";
+      STATE_L2R_GETADDR  : std_logic_vector(3 downto 0) := "0001";
+      STATE_L2R_AW_W     : std_logic_vector(3 downto 0) := "0010";
+      STATE_L2R_B        : std_logic_vector(3 downto 0) := "0011";
+      STATE_L2R_SENDRESP : std_logic_vector(3 downto 0) := "0100";
+      STATE_R2L_GETLADDR : std_logic_vector(3 downto 0) := "0101";
+      STATE_R2L_GETRADDR : std_logic_vector(3 downto 0) := "0110";
+      STATE_R2L_GENHDR   : std_logic_vector(3 downto 0) := "0111";
+      STATE_R2L_GENADDR  : std_logic_vector(3 downto 0) := "1000";
+      STATE_R2L_DATA     : std_logic_vector(3 downto 0) := "1001";
+
+      TABLE_ENTRIES          : integer := 4;
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TILEID                 : integer := 0;
+      NOC_PACKET_SIZE        : integer := 16
+    );
+    port (
+      clk : in std_logic;
+      rst : in std_logic;
+
+      noc_out_flit  : out std_logic_vector(FLIT_WIDTH-1 downto 0);
+      noc_out_valid : out std_logic;
+      noc_out_ready : in  std_logic;
+
+      noc_in_flit  : in  std_logic_vector(FLIT_WIDTH-1 downto 0);
+      noc_in_valid : in  std_logic;
+      noc_in_ready : out std_logic;
+
+      axi4_awaddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_awprot  : out std_logic_vector(2 downto 0);
+      axi4_awvalid : out std_logic;
+      axi4_awready : in  std_logic;
+
+      axi4_wdata  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_wstrb  : out std_logic_vector(3 downto 0);
+      axi4_wvalid : out std_logic;
+      axi4_wready : in  std_logic;
+
+      axi4_bresp  : in  std_logic_vector(1 downto 0);
+      axi4_bvalid : in  std_logic;
+      axi4_bready : out std_logic;
+
+      axi4_araddr  : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      axi4_arprot  : out std_logic_vector(2 downto 0);
+      axi4_arvalid : out std_logic;
+      axi4_arready : in  std_logic;
+
+      axi4_rdata  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      axi4_rresp  : in  std_logic_vector(1 downto 0);
+      axi4_rvalid : in  std_logic;
+      axi4_rready : out std_logic
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
+
   constant axi4_arb_req    : std_logic_vector(1 downto 0) := "00";
   constant axi4_arb_res    : std_logic_vector(1 downto 0) := "01";
   constant axi4_arb_target : std_logic_vector(1 downto 0) := "10";
@@ -298,55 +378,81 @@ architecture rtl of peripheral_dma_top_axi4 is
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal axi4_req_haddr     : std_logic_vector(ADDR_WIDTH-1 downto 0);
-  signal axi4_req_hwdata    : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal axi4_req_hmastlock : std_logic;
-  signal axi4_req_hsel      : std_logic;
-  signal axi4_req_hwrite    : std_logic;
-  signal axi4_req_hprot     : std_logic_vector(3 downto 0);
-  signal axi4_req_hburst    : std_logic_vector(2 downto 0);
-  signal axi4_req_htrans    : std_logic_vector(1 downto 0);
-  signal axi4_req_hrdata    : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal axi4_req_hready    : std_logic;
 
-  signal axi4_res_haddr     : std_logic_vector(ADDR_WIDTH-1 downto 0);
-  signal axi4_res_hwdata    : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal axi4_res_hmastlock : std_logic;
-  signal axi4_res_hsel      : std_logic;
-  signal axi4_res_hwrite    : std_logic;
-  signal axi4_res_hprot     : std_logic_vector(3 downto 0);
-  signal axi4_res_hburst    : std_logic_vector(2 downto 0);
-  signal axi4_res_htrans    : std_logic_vector(1 downto 0);
-  signal axi4_res_hrdata    : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal axi4_res_hready    : std_logic;
+  signal axi4_req_awaddr  : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal axi4_req_awprot  : std_logic_vector(2 downto 0);
+  signal axi4_req_awvalid : std_logic;
+  signal axi4_req_awready : std_logic;
+  signal axi4_req_wdata   : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal axi4_req_wstrb   : std_logic_vector(3 downto 0);
+  signal axi4_req_wvalid  : std_logic;
+  signal axi4_req_wready  : std_logic;
+  signal axi4_req_bresp   : std_logic_vector(1 downto 0);
+  signal axi4_req_bvalid  : std_logic;
+  signal axi4_req_bready  : std_logic;
+  signal axi4_req_araddr  : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal axi4_req_arprot  : std_logic_vector(2 downto 0);
+  signal axi4_req_arvalid : std_logic;
+  signal axi4_req_arready : std_logic;
+  signal axi4_req_rdata   : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal axi4_req_rresp   : std_logic_vector(1 downto 0);
+  signal axi4_req_rvalid  : std_logic;
+  signal axi4_req_rready  : std_logic;
 
-  signal axi4_target_haddr     : std_logic_vector(ADDR_WIDTH-1 downto 0);
-  signal axi4_target_hwdata    : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal axi4_target_hmastlock : std_logic;
-  signal axi4_target_hsel      : std_logic;
-  signal axi4_target_hwrite    : std_logic;
-  signal axi4_target_hburst    : std_logic_vector(2 downto 0);
-  signal axi4_target_htrans    : std_logic_vector(1 downto 0);
-  signal axi4_target_hrdata    : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal axi4_target_hready    : std_logic;
+  signal axi4_res_awaddr  : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal axi4_res_awprot  : std_logic_vector(2 downto 0);
+  signal axi4_res_awvalid : std_logic;
+  signal axi4_res_awready : std_logic;
+  signal axi4_res_wdata   : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal axi4_res_wstrb   : std_logic_vector(3 downto 0);
+  signal axi4_res_wvalid  : std_logic;
+  signal axi4_res_wready  : std_logic;
+  signal axi4_res_bresp   : std_logic_vector(1 downto 0);
+  signal axi4_res_bvalid  : std_logic;
+  signal axi4_res_bready  : std_logic;
+  signal axi4_res_araddr  : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal axi4_res_arprot  : std_logic_vector(2 downto 0);
+  signal axi4_res_arvalid : std_logic;
+  signal axi4_res_arready : std_logic;
+  signal axi4_res_rdata   : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal axi4_res_rresp   : std_logic_vector(1 downto 0);
+  signal axi4_res_rvalid  : std_logic;
+  signal axi4_res_rready  : std_logic;
 
-  -- Beginning of automatic wires (for undeclared instantiated-module outputs)
-  signal ctrl_done_en      : std_logic;  -- From ctrl_initiator
-  signal ctrl_done_pos     : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From ctrl_initiator
-  signal ctrl_read_pos     : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From ctrl_initiator
-  signal ctrl_read_req     : std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);  -- From request_table
-  signal done              : std_logic_vector(TABLE_ENTRIES-1 downto 0);  -- From request_table
-  signal if_valid_en       : std_logic;  -- From axi4 interface
-  signal if_valid_pos      : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From axi4 interface
-  signal if_valid_set      : std_logic;  -- From axi4 interface
-  signal if_validrd_en     : std_logic;  -- From axi4 interface
-  signal if_write_en       : std_logic;  -- From axi4 interface
-  signal if_write_pos      : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From axi4 interface
-  signal if_write_req      : std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);  -- From axi4 interface
-  signal if_write_select   : std_logic_vector(DMA_REQMASK_WIDTH-1 downto 0);  -- From axi4 interface
-  signal valid             : std_logic_vector(TABLE_ENTRIES-1 downto 0);  -- From request_table
-  signal axi4_target_hprot : std_logic_vector(3 downto 0);  -- From target
-  -- End of automatics
+  signal axi4_target_awaddr  : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal axi4_target_awprot  : std_logic_vector(2 downto 0);
+  signal axi4_target_awvalid : std_logic;
+  signal axi4_target_awready : std_logic;
+  signal axi4_target_wdata   : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal axi4_target_wstrb   : std_logic_vector(3 downto 0);
+  signal axi4_target_wvalid  : std_logic;
+  signal axi4_target_wready  : std_logic;
+  signal axi4_target_bresp   : std_logic_vector(1 downto 0);
+  signal axi4_target_bvalid  : std_logic;
+  signal axi4_target_bready  : std_logic;
+  signal axi4_target_araddr  : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal axi4_target_arprot  : std_logic_vector(2 downto 0);
+  signal axi4_target_arvalid : std_logic;
+  signal axi4_target_arready : std_logic;
+  signal axi4_target_rdata   : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal axi4_target_rresp   : std_logic_vector(1 downto 0);
+  signal axi4_target_rvalid  : std_logic;
+  signal axi4_target_rready  : std_logic;
+
+  signal ctrl_done_en    : std_logic;
+  signal ctrl_done_pos   : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+  signal ctrl_read_pos   : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+  signal ctrl_read_req   : std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
+  signal done            : std_logic_vector(TABLE_ENTRIES-1 downto 0);
+  signal if_valid_en     : std_logic;
+  signal if_valid_pos    : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+  signal if_valid_set    : std_logic;
+  signal if_validrd_en   : std_logic;
+  signal if_write_en     : std_logic;
+  signal if_write_pos    : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
+  signal if_write_req    : std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
+  signal if_write_select : std_logic_vector(DMA_REQMASK_WIDTH-1 downto 0);
+  signal valid           : std_logic_vector(TABLE_ENTRIES-1 downto 0);
 
   signal ctrl_out_read_pos : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
   signal ctrl_in_read_pos  : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
@@ -355,140 +461,224 @@ architecture rtl of peripheral_dma_top_axi4 is
   signal axi4_arb     : std_logic_vector(1 downto 0);
   signal nxt_axi4_arb : std_logic_vector(1 downto 0);
 
-  signal axi4_arb_active : std_logic;
+  signal axi4_req_active    : std_logic;
+  signal axi4_res_active    : std_logic;
+  signal axi4_target_active : std_logic;
+  signal axi4_arb_active    : std_logic;
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  axi4_if_hresp <= '0';
 
   ctrl_out_read_pos <= (others => '0');
   ctrl_in_read_pos  <= (others => '0');
   ctrl_write_pos    <= (others => '0');
 
-  axi4_interface : peripheral_dma_interface_axi4
+  dma_interface_axi4 : peripheral_dma_interface_axi4
     generic map (
-      TILEID => TILEID
-      )
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID
+    )
     port map (
-      -- Outputs
-      axi4_if_hwdata    => axi4_if_hwdata(DATA_WIDTH-1 downto 0),
-      axi4_if_hready    => axi4_if_hready,
-      if_write_req      => if_write_req(DMA_REQUEST_WIDTH-1 downto 0),
-      if_write_pos      => if_write_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
-      if_write_select   => if_write_select(DMA_REQMASK_WIDTH-1 downto 0),
-      if_write_en       => if_write_en,
-      if_valid_pos      => if_valid_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
-      if_valid_set      => if_valid_set,
-      if_valid_en       => if_valid_en,
-      if_validrd_en     => if_validrd_en,
-      -- Inputs
-      clk               => clk,
-      rst               => rst,
-      axi4_if_haddr     => axi4_if_haddr(ADDR_WIDTH-1 downto 0),
-      axi4_if_hrdata    => axi4_if_hrdata(DATA_WIDTH-1 downto 0),
-      axi4_if_hmastlock => axi4_if_hmastlock,
-      axi4_if_hsel      => axi4_if_hsel,
-      axi4_if_hwrite    => axi4_if_hwrite,
-      done              => done(TABLE_ENTRIES-1 downto 0)
-      );
+      clk => clk,
+      rst => rst,
 
-  request_table : peripheral_dma_request_table
-    generic map (
-      GENERATE_INTERRUPT => GENERATE_INTERRUPT
-      )
-    port map (
-      -- Outputs
-      ctrl_read_req   => ctrl_read_req(DMA_REQUEST_WIDTH-1 downto 0),
-      valid           => valid(TABLE_ENTRIES-1 downto 0),
-      done            => done(TABLE_ENTRIES-1 downto 0),
-      irq             => irq(TABLE_ENTRIES-1 downto 0),
-      -- Inputs
-      clk             => clk,
-      rst             => rst,
+      axi4_if_awaddr  => axi4_if_awaddr(ADDR_WIDTH-1 downto 0),
+      axi4_if_awprot  => axi4_if_awprot(2 downto 0),
+      axi4_if_awvalid => axi4_if_awvalid,
+      axi4_if_awready => axi4_if_awready,
+
+      axi4_if_wdata  => axi4_if_wdata(DATA_WIDTH-1 downto 0),
+      axi4_if_wstrb  => axi4_if_wstrb(3 downto 0),
+      axi4_if_wvalid => axi4_if_wvalid,
+      axi4_if_wready => axi4_if_wready,
+
+      axi4_if_bresp  => axi4_if_bresp(1 downto 0),
+      axi4_if_bvalid => axi4_if_bvalid,
+      axi4_if_bready => axi4_if_bready,
+
+      axi4_if_araddr  => axi4_if_araddr(ADDR_WIDTH-1 downto 0),
+      axi4_if_arprot  => axi4_if_arprot(2 downto 0),
+      axi4_if_arvalid => axi4_if_arvalid,
+      axi4_if_arready => axi4_if_arready,
+
+      axi4_if_rdata  => axi4_if_rdata(DATA_WIDTH-1 downto 0),
+      axi4_if_rresp  => axi4_if_rresp(1 downto 0),
+      axi4_if_rvalid => axi4_if_rvalid,
+      axi4_if_rready => axi4_if_rready,
+
       if_write_req    => if_write_req(DMA_REQUEST_WIDTH-1 downto 0),
       if_write_pos    => if_write_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
       if_write_select => if_write_select(DMA_REQMASK_WIDTH-1 downto 0),
       if_write_en     => if_write_en,
-      if_valid_pos    => if_valid_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
-      if_valid_set    => if_valid_set,
-      if_valid_en     => if_valid_en,
-      if_validrd_en   => if_validrd_en,
-      ctrl_read_pos   => ctrl_read_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
-      ctrl_done_pos   => ctrl_done_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
-      ctrl_done_en    => ctrl_done_en
-      );
 
-  axi4_initiator : peripheral_dma_initiator_axi4
-    generic map (
-      TILEID => TILEID
-      )
-    port map (
-      -- Outputs
-      ctrl_read_pos      => ctrl_read_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
-      ctrl_done_pos      => ctrl_done_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
-      ctrl_done_en       => ctrl_done_en,
-      noc_out_flit       => noc_out_req_flit(FLIT_WIDTH-1 downto 0),
-      noc_out_valid      => noc_out_req_valid,
-      noc_in_ready       => noc_in_res_ready,
-      axi4_req_hmastlock => axi4_req_hmastlock,
-      axi4_req_hsel      => axi4_req_hsel,
-      axi4_req_hwrite    => axi4_req_hwrite,
-      axi4_req_hwdata    => axi4_req_hwdata(DATA_WIDTH-1 downto 0),
-      axi4_req_haddr     => axi4_req_haddr(ADDR_WIDTH-1 downto 0),
-      axi4_req_hburst    => axi4_req_hburst(2 downto 0),
-      axi4_req_htrans    => axi4_req_htrans(1 downto 0),
-      axi4_req_hprot     => axi4_req_hprot(3 downto 0),
-      axi4_res_hmastlock => axi4_res_hmastlock,
-      axi4_res_hsel      => axi4_res_hsel,
-      axi4_res_hwrite    => axi4_res_hwrite,
-      axi4_res_hwdata    => axi4_res_hwdata(DATA_WIDTH-1 downto 0),
-      axi4_res_haddr     => axi4_res_haddr(ADDR_WIDTH-1 downto 0),
-      axi4_res_hburst    => axi4_res_hburst(2 downto 0),
-      axi4_res_htrans    => axi4_res_htrans(1 downto 0),
-      axi4_res_hprot     => axi4_res_hprot(3 downto 0),
-      -- Inputs
-      clk                => clk,
-      rst                => rst,
-      ctrl_read_req      => ctrl_read_req(DMA_REQUEST_WIDTH-1 downto 0),
-      valid              => valid(TABLE_ENTRIES-1 downto 0),
-      noc_out_ready      => noc_out_req_ready,
-      noc_in_flit        => noc_in_res_flit(FLIT_WIDTH-1 downto 0),
-      noc_in_valid       => noc_in_res_valid,
-      axi4_req_hready    => axi4_req_hready,
-      axi4_req_hrdata    => axi4_req_hrdata(DATA_WIDTH-1 downto 0),
-      axi4_res_hready    => axi4_res_hready,
-      axi4_res_hrdata    => axi4_res_hrdata(DATA_WIDTH-1 downto 0)
-      );
+      if_valid_pos  => if_valid_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      if_valid_set  => if_valid_set,
+      if_valid_en   => if_valid_en,
+      if_validrd_en => if_validrd_en,
 
-  axi4_target : peripheral_dma_target_axi4
+      done => done(TABLE_ENTRIES-1 downto 0)
+    );
+
+  dma_request_table : peripheral_dma_request_table
     generic map (
-      TILEID          => TILEID,
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
-      )
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      GENERATE_INTERRUPT     => GENERATE_INTERRUPT
+    )
     port map (
-      -- Outputs
-      noc_out_flit   => noc_out_res_flit(FLIT_WIDTH-1 downto 0),
-      noc_out_valid  => noc_out_res_valid,
-      noc_in_ready   => noc_in_req_ready,
-      axi4_hmastlock => axi4_target_hmastlock,
-      axi4_hsel      => axi4_target_hsel,
-      axi4_hwrite    => axi4_target_hwrite,
-      axi4_hwdata    => axi4_target_hwdata(DATA_WIDTH-1 downto 0),
-      axi4_haddr     => axi4_target_haddr(ADDR_WIDTH-1 downto 0),
-      axi4_hprot     => axi4_target_hprot(3 downto 0),
-      axi4_hburst    => axi4_target_hburst(2 downto 0),
-      axi4_htrans    => axi4_target_htrans(1 downto 0),
-      -- Inputs
-      clk            => clk,
-      rst            => rst,
-      noc_out_ready  => noc_out_res_ready,
-      noc_in_flit    => noc_in_req_flit(FLIT_WIDTH-1 downto 0),
-      noc_in_valid   => noc_in_req_valid,
-      axi4_hready    => axi4_target_hready,
-      axi4_hrdata    => axi4_target_hrdata(DATA_WIDTH-1 downto 0)
-      );
+      clk => clk,
+      rst => rst,
+
+      if_write_req    => if_write_req(DMA_REQUEST_WIDTH-1 downto 0),
+      if_write_pos    => if_write_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      if_write_select => if_write_select(DMA_REQMASK_WIDTH-1 downto 0),
+      if_write_en     => if_write_en,
+
+      if_valid_pos  => if_valid_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      if_valid_set  => if_valid_set,
+      if_valid_en   => if_valid_en,
+      if_validrd_en => if_validrd_en,
+
+      ctrl_read_req => ctrl_read_req(DMA_REQUEST_WIDTH-1 downto 0),
+      ctrl_read_pos => ctrl_read_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+
+      ctrl_done_pos => ctrl_done_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      ctrl_done_en  => ctrl_done_en,
+
+      valid => valid(TABLE_ENTRIES-1 downto 0),
+      done  => done(TABLE_ENTRIES-1 downto 0),
+
+      irq => irq(TABLE_ENTRIES-1 downto 0)
+    );
+
+  dma_initiator_axi4 : peripheral_dma_initiator_axi4
+    generic map (
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
+    )
+    port map (
+      clk => clk,
+      rst => rst,
+
+      ctrl_read_pos => ctrl_read_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      ctrl_read_req => ctrl_read_req(DMA_REQUEST_WIDTH-1 downto 0),
+
+      ctrl_done_pos => ctrl_done_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
+      ctrl_done_en  => ctrl_done_en,
+
+      valid => valid(TABLE_ENTRIES-1 downto 0),
+
+      noc_out_flit  => noc_out_req_flit(FLIT_WIDTH-1 downto 0),
+      noc_out_valid => noc_out_req_valid,
+      noc_out_ready => noc_out_req_ready,
+
+      noc_in_flit  => noc_in_res_flit(FLIT_WIDTH-1 downto 0),
+      noc_in_valid => noc_in_res_valid,
+      noc_in_ready => noc_in_res_ready,
+
+      axi4_req_awaddr  => axi4_req_awaddr(ADDR_WIDTH-1 downto 0),
+      axi4_req_awprot  => axi4_req_awprot(2 downto 0),
+      axi4_req_awvalid => axi4_req_awvalid,
+      axi4_req_awready => axi4_req_awready,
+
+      axi4_req_wdata  => axi4_req_wdata(DATA_WIDTH-1 downto 0),
+      axi4_req_wstrb  => axi4_req_wstrb(3 downto 0),
+      axi4_req_wvalid => axi4_req_wvalid,
+      axi4_req_wready => axi4_req_wready,
+
+      axi4_req_bresp  => axi4_req_bresp(1 downto 0),
+      axi4_req_bvalid => axi4_req_bvalid,
+      axi4_req_bready => axi4_req_bready,
+
+      axi4_req_araddr  => axi4_req_araddr(ADDR_WIDTH-1 downto 0),
+      axi4_req_arprot  => axi4_req_arprot(2 downto 0),
+      axi4_req_arvalid => axi4_req_arvalid,
+      axi4_req_arready => axi4_req_arready,
+
+      axi4_req_rdata  => axi4_req_rdata(DATA_WIDTH-1 downto 0),
+      axi4_req_rresp  => axi4_req_rresp(1 downto 0),
+      axi4_req_rvalid => axi4_req_rvalid,
+      axi4_req_rready => axi4_req_rready,
+
+      axi4_res_awaddr  => axi4_res_awaddr(ADDR_WIDTH-1 downto 0),
+      axi4_res_awprot  => axi4_res_awprot(2 downto 0),
+      axi4_res_awvalid => axi4_res_awvalid,
+      axi4_res_awready => axi4_res_awready,
+
+      axi4_res_wdata  => axi4_res_wdata(DATA_WIDTH-1 downto 0),
+      axi4_res_wstrb  => axi4_res_wstrb(3 downto 0),
+      axi4_res_wvalid => axi4_res_wvalid,
+      axi4_res_wready => axi4_res_wready,
+
+      axi4_res_bresp  => axi4_res_bresp(1 downto 0),
+      axi4_res_bvalid => axi4_res_bvalid,
+      axi4_res_bready => axi4_res_bready,
+
+      axi4_res_araddr  => axi4_res_araddr(ADDR_WIDTH-1 downto 0),
+      axi4_res_arprot  => axi4_res_arprot(2 downto 0),
+      axi4_res_arvalid => axi4_res_arvalid,
+      axi4_res_arready => axi4_res_arready,
+
+      axi4_res_rdata  => axi4_res_rdata(DATA_WIDTH-1 downto 0),
+      axi4_res_rresp  => axi4_res_rresp(1 downto 0),
+      axi4_res_rvalid => axi4_res_rvalid,
+      axi4_res_rready => axi4_res_rready
+    );
+
+  dma_target_axi4 : peripheral_dma_target_axi4
+    generic map (
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
+    )
+    port map (
+      clk => clk,
+      rst => rst,
+
+      noc_out_flit  => noc_out_res_flit(FLIT_WIDTH-1 downto 0),
+      noc_out_valid => noc_out_res_valid,
+      noc_out_ready => noc_out_res_ready,
+
+      noc_in_flit  => noc_in_req_flit(FLIT_WIDTH-1 downto 0),
+      noc_in_valid => noc_in_req_valid,
+      noc_in_ready => noc_in_req_ready,
+
+      axi4_awaddr  => axi4_target_awaddr(ADDR_WIDTH-1 downto 0),
+      axi4_awprot  => axi4_target_awprot(2 downto 0),
+      axi4_awvalid => axi4_target_awvalid,
+      axi4_awready => axi4_target_awready,
+
+      axi4_wdata  => axi4_target_wdata(DATA_WIDTH-1 downto 0),
+      axi4_wstrb  => axi4_target_wstrb(3 downto 0),
+      axi4_wvalid => axi4_target_wvalid,
+      axi4_wready => axi4_target_wready,
+
+      axi4_bresp  => axi4_target_bresp(1 downto 0),
+      axi4_bvalid => axi4_target_bvalid,
+      axi4_bready => axi4_target_bready,
+
+      axi4_araddr  => axi4_target_araddr(ADDR_WIDTH-1 downto 0),
+      axi4_arprot  => axi4_target_arprot(2 downto 0),
+      axi4_arvalid => axi4_target_arvalid,
+      axi4_arready => axi4_target_arready,
+
+      axi4_rdata  => axi4_target_rdata(DATA_WIDTH-1 downto 0),
+      axi4_rresp  => axi4_target_rresp(1 downto 0),
+      axi4_rvalid => axi4_target_rvalid,
+      axi4_rready => axi4_target_rready
+    );
 
   processing_0 : process (clk)
   begin
@@ -501,89 +691,145 @@ begin
     end if;
   end process;
 
-  axi4_arb_active <= (to_stdlogic(axi4_arb = axi4_arb_req) and axi4_req_hmastlock) or
-                     (to_stdlogic(axi4_arb = axi4_arb_res) and axi4_res_hmastlock) or
-                     (to_stdlogic(axi4_arb = axi4_arb_target) and axi4_target_hmastlock);
+  axi4_req_active    <= axi4_req_arvalid or axi4_req_rready;
+  axi4_res_active    <= axi4_res_awvalid or axi4_res_wvalid or axi4_res_bready;
+  axi4_target_active <= axi4_target_awvalid or axi4_target_wvalid or axi4_target_bready or axi4_target_arvalid or axi4_target_rready;
 
-  processing_1 : process (axi4_arb_active)
+  axi4_arb_active <= (to_stdlogic(axi4_arb = axi4_arb_req) and axi4_req_active) or
+                     (to_stdlogic(axi4_arb = axi4_arb_res) and axi4_res_active) or
+                     (to_stdlogic(axi4_arb = axi4_arb_target) and axi4_target_active);
+
+  processing_1 : process (axi4_arb_active, axi4_arb, axi4_target_active, axi4_res_active, axi4_req_active)
   begin
     if (axi4_arb_active = '1') then
       nxt_axi4_arb <= axi4_arb;
-    elsif (axi4_target_hmastlock = '1') then
-      nxt_axi4_arb <= axi4_arb_target;
-    elsif (axi4_res_hmastlock = '1') then
-      nxt_axi4_arb <= axi4_arb_res;
-    elsif (axi4_req_hmastlock = '1') then
-      nxt_axi4_arb <= axi4_arb_req;
     else
-      nxt_axi4_arb <= axi4_arb_target;
+      if (axi4_target_active = '1') then
+        nxt_axi4_arb <= axi4_arb_target;
+      elsif (axi4_res_active = '1') then
+        nxt_axi4_arb <= axi4_arb_res;
+      elsif (axi4_req_active = '1') then
+        nxt_axi4_arb <= axi4_arb_req;
+      else
+        nxt_axi4_arb <= axi4_arb_target;
+      end if;
     end if;
   end process;
 
-  axi4_hsize <= (others => '0');
-
-  processing_2 : process (axi4_arb)
+  processing_2 : process (axi4_arb, axi4_awready, axi4_wready, axi4_bresp, axi4_bvalid,
+                          axi4_arready, axi4_rdata, axi4_rresp, axi4_rvalid,
+                          axi4_target_awaddr, axi4_target_awprot, axi4_target_awvalid,
+                          axi4_target_wdata, axi4_target_wstrb, axi4_target_wvalid,
+                          axi4_target_bready, axi4_target_araddr, axi4_target_arprot,
+                          axi4_target_arvalid, axi4_target_rready,
+                          axi4_res_awaddr, axi4_res_awprot, axi4_res_awvalid,
+                          axi4_res_wdata, axi4_res_wstrb, axi4_res_wvalid,
+                          axi4_res_bready, axi4_res_araddr, axi4_res_arprot,
+                          axi4_res_arvalid, axi4_res_rready,
+                          axi4_req_awaddr, axi4_req_awprot, axi4_req_awvalid,
+                          axi4_req_wdata, axi4_req_wstrb, axi4_req_wvalid,
+                          axi4_req_bready, axi4_req_araddr, axi4_req_arprot,
+                          axi4_req_arvalid, axi4_req_rready)
   begin
+    axi4_awaddr         <= (others => '0');
+    axi4_awprot         <= AXI_PROTECTION_NORMAL;
+    axi4_awvalid        <= '0';
+    axi4_wdata          <= (others => '0');
+    axi4_wstrb          <= "0000";
+    axi4_wvalid         <= '0';
+    axi4_bready         <= '0';
+    axi4_araddr         <= (others => '0');
+    axi4_arprot         <= AXI_PROTECTION_NORMAL;
+    axi4_arvalid        <= '0';
+    axi4_rready         <= '0';
+
+    axi4_req_awready    <= '0';
+    axi4_req_wready     <= '0';
+    axi4_req_bresp      <= AXI_RESPONSE_OKAY;
+    axi4_req_bvalid     <= '0';
+    axi4_req_arready    <= '0';
+    axi4_req_rdata      <= (others => '0');
+    axi4_req_rresp      <= AXI_RESPONSE_OKAY;
+    axi4_req_rvalid     <= '0';
+
+    axi4_res_awready    <= '0';
+    axi4_res_wready     <= '0';
+    axi4_res_bresp      <= AXI_RESPONSE_OKAY;
+    axi4_res_bvalid     <= '0';
+    axi4_res_arready    <= '0';
+    axi4_res_rdata      <= (others => '0');
+    axi4_res_rresp      <= AXI_RESPONSE_OKAY;
+    axi4_res_rvalid     <= '0';
+
+    axi4_target_awready <= '0';
+    axi4_target_wready  <= '0';
+    axi4_target_bresp   <= AXI_RESPONSE_OKAY;
+    axi4_target_bvalid  <= '0';
+    axi4_target_arready <= '0';
+    axi4_target_rdata   <= (others => '0');
+    axi4_target_rresp   <= AXI_RESPONSE_OKAY;
+    axi4_target_rvalid  <= '0';
+
     if (axi4_arb = axi4_arb_target) then
-      axi4_haddr         <= axi4_target_haddr;
-      axi4_hwdata        <= axi4_target_hwdata;
-      axi4_hmastlock     <= axi4_target_hmastlock;
-      axi4_hsel          <= axi4_target_hsel;
-      axi4_hprot         <= axi4_target_hprot;
-      axi4_hwrite        <= axi4_target_hwrite;
-      axi4_htrans        <= axi4_target_htrans;
-      axi4_hburst        <= axi4_target_hburst;
-      axi4_target_hready <= axi4_hready;
-      axi4_target_hrdata <= axi4_hrdata;
-      axi4_req_hready    <= '0';
-      axi4_req_hrdata    <= (others => 'X');
-      axi4_res_hready    <= '0';
-      axi4_res_hrdata    <= (others => 'X');
+      axi4_awaddr         <= axi4_target_awaddr;
+      axi4_awprot         <= axi4_target_awprot;
+      axi4_awvalid        <= axi4_target_awvalid;
+      axi4_wdata          <= axi4_target_wdata;
+      axi4_wstrb          <= axi4_target_wstrb;
+      axi4_wvalid         <= axi4_target_wvalid;
+      axi4_bready         <= axi4_target_bready;
+      axi4_araddr         <= axi4_target_araddr;
+      axi4_arprot         <= axi4_target_arprot;
+      axi4_arvalid        <= axi4_target_arvalid;
+      axi4_rready         <= axi4_target_rready;
+      axi4_target_awready <= axi4_awready;
+      axi4_target_wready  <= axi4_wready;
+      axi4_target_bresp   <= axi4_bresp;
+      axi4_target_bvalid  <= axi4_bvalid;
+      axi4_target_arready <= axi4_arready;
+      axi4_target_rdata   <= axi4_rdata;
+      axi4_target_rresp   <= axi4_rresp;
+      axi4_target_rvalid  <= axi4_rvalid;
     elsif (axi4_arb = axi4_arb_res) then
-      axi4_haddr         <= axi4_res_haddr;
-      axi4_hwdata        <= axi4_res_hwdata;
-      axi4_hmastlock     <= axi4_res_hmastlock;
-      axi4_hsel          <= axi4_res_hsel;
-      axi4_hprot         <= axi4_res_hprot;
-      axi4_hwrite        <= axi4_res_hwrite;
-      axi4_htrans        <= axi4_res_htrans;
-      axi4_hburst        <= axi4_res_hburst;
-      axi4_res_hready    <= axi4_hready;
-      axi4_res_hrdata    <= axi4_hrdata;
-      axi4_req_hready    <= '0';
-      axi4_req_hrdata    <= (others => 'X');
-      axi4_target_hready <= '0';
-      axi4_target_hrdata <= (others => 'X');
+      axi4_awaddr      <= axi4_res_awaddr;
+      axi4_awprot      <= axi4_res_awprot;
+      axi4_awvalid     <= axi4_res_awvalid;
+      axi4_wdata       <= axi4_res_wdata;
+      axi4_wstrb       <= axi4_res_wstrb;
+      axi4_wvalid      <= axi4_res_wvalid;
+      axi4_bready      <= axi4_res_bready;
+      axi4_araddr      <= axi4_res_araddr;
+      axi4_arprot      <= axi4_res_arprot;
+      axi4_arvalid     <= axi4_res_arvalid;
+      axi4_rready      <= axi4_res_rready;
+      axi4_res_awready <= axi4_awready;
+      axi4_res_wready  <= axi4_wready;
+      axi4_res_bresp   <= axi4_bresp;
+      axi4_res_bvalid  <= axi4_bvalid;
+      axi4_res_arready <= axi4_arready;
+      axi4_res_rdata   <= axi4_rdata;
+      axi4_res_rresp   <= axi4_rresp;
+      axi4_res_rvalid  <= axi4_rvalid;
     elsif (axi4_arb = axi4_arb_req) then
-      axi4_haddr         <= axi4_req_haddr;
-      axi4_hwdata        <= axi4_req_hwdata;
-      axi4_hmastlock     <= axi4_req_hmastlock;
-      axi4_hsel          <= axi4_req_hsel;
-      axi4_hprot         <= axi4_req_hprot;
-      axi4_hwrite        <= axi4_req_hwrite;
-      axi4_htrans        <= axi4_req_htrans;
-      axi4_hburst        <= axi4_req_hburst;
-      axi4_req_hready    <= axi4_hready;
-      axi4_req_hrdata    <= axi4_hrdata;
-      axi4_res_hready    <= '0';
-      axi4_res_hrdata    <= (others => 'X');
-      axi4_target_hready <= '0';
-      axi4_target_hrdata <= (others => 'X');
-    else
-      axi4_haddr         <= (others => 'X');
-      axi4_hwdata        <= (others => 'X');
-      axi4_hmastlock     <= '0';
-      axi4_hsel          <= '0';
-      axi4_hprot         <= (others => 'X');
-      axi4_hwrite        <= '0';
-      axi4_htrans        <= "00";
-      axi4_hburst        <= "000";
-      axi4_req_hready    <= '0';
-      axi4_req_hrdata    <= (others => 'X');
-      axi4_res_hready    <= '0';
-      axi4_res_hrdata    <= (others => 'X');
-      axi4_target_hready <= '0';
-      axi4_target_hrdata <= (others => 'X');
+      axi4_awaddr      <= axi4_req_awaddr;
+      axi4_awprot      <= axi4_req_awprot;
+      axi4_awvalid     <= axi4_req_awvalid;
+      axi4_wdata       <= axi4_req_wdata;
+      axi4_wstrb       <= axi4_req_wstrb;
+      axi4_wvalid      <= axi4_req_wvalid;
+      axi4_bready      <= axi4_req_bready;
+      axi4_araddr      <= axi4_req_araddr;
+      axi4_arprot      <= axi4_req_arprot;
+      axi4_arvalid     <= axi4_req_arvalid;
+      axi4_rready      <= axi4_req_rready;
+      axi4_req_awready <= axi4_awready;
+      axi4_req_wready  <= axi4_wready;
+      axi4_req_bresp   <= axi4_bresp;
+      axi4_req_bvalid  <= axi4_bvalid;
+      axi4_req_arready <= axi4_arready;
+      axi4_req_rdata   <= axi4_rdata;
+      axi4_req_rresp   <= axi4_rresp;
+      axi4_req_rvalid  <= axi4_rvalid;
     end if;
   end process;
 end rtl;

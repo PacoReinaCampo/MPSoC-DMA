@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 AXI-Lite Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -37,10 +37,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
 //   Michael Tempelmeier <michael.tempelmeier@tum.de>
-//   Stefan Wallentowitz <stefan.wallentowitz@tum.de>
+//   Stefan Wallentowitz <stefan@wallentowitz.de>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 import peripheral_dma_pkg::*;
+import peripheral_axi4_pkg::*;
 
 module peripheral_dma_top_axi4 #(
   parameter ADDR_WIDTH = 32,
@@ -71,33 +72,55 @@ module peripheral_dma_top_axi4 #(
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
 
-  input                  axi4_if_hsel,
-  input [ADDR_WIDTH-1:0] axi4_if_haddr,
-  input [DATA_WIDTH-1:0] axi4_if_hwdata,
-  input                  axi4_if_hwrite,
-  input [           2:0] axi4_if_hsize,
-  input [           2:0] axi4_if_hburst,
-  input [           3:0] axi4_if_hprot,
-  input [           1:0] axi4_if_htrans,
-  input                  axi4_if_hmastlock,
+  // AXI4-Lite Slave Interface (DMA Configuration)
+  input  [ADDR_WIDTH-1:0] axi4_if_awaddr,
+  input  [           2:0] axi4_if_awprot,
+  input                   axi4_if_awvalid,
+  output                  axi4_if_awready,
 
-  output [DATA_WIDTH-1:0] axi4_if_hrdata,
-  output                  axi4_if_hready,
-  output                  axi4_if_hresp,
+  input  [DATA_WIDTH-1:0] axi4_if_wdata,
+  input  [           3:0] axi4_if_wstrb,
+  input                   axi4_if_wvalid,
+  output                  axi4_if_wready,
 
-  output reg                  axi4_hsel,
-  output reg [ADDR_WIDTH-1:0] axi4_haddr,
-  output reg [DATA_WIDTH-1:0] axi4_hwdata,
-  output reg                  axi4_hwrite,
-  output     [           2:0] axi4_hsize,
-  output reg [           2:0] axi4_hburst,
-  output reg [           3:0] axi4_hprot,
-  output reg [           1:0] axi4_htrans,
-  output reg                  axi4_hmastlock,
+  output [           1:0] axi4_if_bresp,
+  output                  axi4_if_bvalid,
+  input                   axi4_if_bready,
 
-  input [DATA_WIDTH-1:0] axi4_hrdata,
-  input                  axi4_hready,
-  input                  axi4_hresp,
+  input  [ADDR_WIDTH-1:0] axi4_if_araddr,
+  input  [           2:0] axi4_if_arprot,
+  input                   axi4_if_arvalid,
+  output                  axi4_if_arready,
+
+  output [DATA_WIDTH-1:0] axi4_if_rdata,
+  output [           1:0] axi4_if_rresp,
+  output                  axi4_if_rvalid,
+  input                   axi4_if_rready,
+
+  // AXI4-Lite Master Interface (Local Memory)
+  output reg [ADDR_WIDTH-1:0] axi4_awaddr,
+  output reg [           2:0] axi4_awprot,
+  output reg                  axi4_awvalid,
+  input                       axi4_awready,
+
+  output reg [DATA_WIDTH-1:0] axi4_wdata,
+  output reg [           3:0] axi4_wstrb,
+  output reg                  axi4_wvalid,
+  input                       axi4_wready,
+
+  input      [           1:0] axi4_bresp,
+  input                       axi4_bvalid,
+  output reg                  axi4_bready,
+
+  output reg [ADDR_WIDTH-1:0] axi4_araddr,
+  output reg [           2:0] axi4_arprot,
+  output reg                  axi4_arvalid,
+  input                       axi4_arready,
+
+  input      [DATA_WIDTH-1:0] axi4_rdata,
+  input      [           1:0] axi4_rresp,
+  input                       axi4_rvalid,
+  output reg                  axi4_rready,
 
   output [TABLE_ENTRIES-1:0] irq
 );
@@ -106,66 +129,88 @@ module peripheral_dma_top_axi4 #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam axi4_arb_req = 2'b00;
-  localparam axi4_arb_res = 2'b01;
+  localparam axi4_arb_req    = 2'b00;
+  localparam axi4_arb_res    = 2'b01;
   localparam axi4_arb_target = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [            ADDR_WIDTH-1:0] axi4_req_haddr;
-  wire [            DATA_WIDTH-1:0] axi4_req_hwdata;
-  wire                              axi4_req_hmastlock;
-  wire                              axi4_req_hsel;
-  wire                              axi4_req_hwrite;
-  wire [                       3:0] axi4_req_hprot;
-  wire [                       2:0] axi4_req_hburst;
-  wire [                       1:0] axi4_req_htrans;
+  wire [            ADDR_WIDTH-1:0] axi4_req_awaddr;
+  wire [                       2:0] axi4_req_awprot;
+  wire                              axi4_req_awvalid;
+  reg                               axi4_req_awready;
+  wire [            DATA_WIDTH-1:0] axi4_req_wdata;
+  wire [                       3:0] axi4_req_wstrb;
+  wire                              axi4_req_wvalid;
+  reg                               axi4_req_wready;
+  reg  [                       1:0] axi4_req_bresp;
+  reg                               axi4_req_bvalid;
+  wire                              axi4_req_bready;
+  wire [            ADDR_WIDTH-1:0] axi4_req_araddr;
+  wire [                       2:0] axi4_req_arprot;
+  wire                              axi4_req_arvalid;
+  reg                               axi4_req_arready;
+  reg  [            DATA_WIDTH-1:0] axi4_req_rdata;
+  reg  [                       1:0] axi4_req_rresp;
+  reg                               axi4_req_rvalid;
+  wire                              axi4_req_rready;
 
-  reg  [            DATA_WIDTH-1:0] axi4_req_hrdata;
-  reg                               axi4_req_hready;
+  wire [            ADDR_WIDTH-1:0] axi4_res_awaddr;
+  wire [                       2:0] axi4_res_awprot;
+  wire                              axi4_res_awvalid;
+  reg                               axi4_res_awready;
+  wire [            DATA_WIDTH-1:0] axi4_res_wdata;
+  wire [                       3:0] axi4_res_wstrb;
+  wire                              axi4_res_wvalid;
+  reg                               axi4_res_wready;
+  reg  [                       1:0] axi4_res_bresp;
+  reg                               axi4_res_bvalid;
+  wire                              axi4_res_bready;
+  wire [            ADDR_WIDTH-1:0] axi4_res_araddr;
+  wire [                       2:0] axi4_res_arprot;
+  wire                              axi4_res_arvalid;
+  reg                               axi4_res_arready;
+  reg  [            DATA_WIDTH-1:0] axi4_res_rdata;
+  reg  [                       1:0] axi4_res_rresp;
+  reg                               axi4_res_rvalid;
+  wire                              axi4_res_rready;
 
-  wire [            ADDR_WIDTH-1:0] axi4_res_haddr;
-  wire [            DATA_WIDTH-1:0] axi4_res_hwdata;
-  wire                              axi4_res_hmastlock;
-  wire                              axi4_res_hsel;
-  wire                              axi4_res_hwrite;
-  wire [                       3:0] axi4_res_hprot;
-  wire [                       2:0] axi4_res_hburst;
-  wire [                       1:0] axi4_res_htrans;
+  wire [            ADDR_WIDTH-1:0] axi4_target_awaddr;
+  wire [                       2:0] axi4_target_awprot;
+  wire                              axi4_target_awvalid;
+  reg                               axi4_target_awready;
+  wire [            DATA_WIDTH-1:0] axi4_target_wdata;
+  wire [                       3:0] axi4_target_wstrb;
+  wire                              axi4_target_wvalid;
+  reg                               axi4_target_wready;
+  reg  [                       1:0] axi4_target_bresp;
+  reg                               axi4_target_bvalid;
+  wire                              axi4_target_bready;
+  wire [            ADDR_WIDTH-1:0] axi4_target_araddr;
+  wire [                       2:0] axi4_target_arprot;
+  wire                              axi4_target_arvalid;
+  reg                               axi4_target_arready;
+  reg  [            DATA_WIDTH-1:0] axi4_target_rdata;
+  reg  [                       1:0] axi4_target_rresp;
+  reg                               axi4_target_rvalid;
+  wire                              axi4_target_rready;
 
-  reg  [            DATA_WIDTH-1:0] axi4_res_hrdata;
-  reg                               axi4_res_hready;
-
-  wire [            ADDR_WIDTH-1:0] axi4_target_haddr;
-  wire [            DATA_WIDTH-1:0] axi4_target_hwdata;
-  wire                              axi4_target_hmastlock;
-  wire                              axi4_target_hsel;
-  wire                              axi4_target_hwrite;
-  wire [                       2:0] axi4_target_hburst;
-  wire [                       1:0] axi4_target_htrans;
-
-  reg  [            DATA_WIDTH-1:0] axi4_target_hrdata;
-  reg                               axi4_target_hready;
-
-  // Beginning of automatic wires (for undeclared instantiated-module outputs)
-  wire                              ctrl_done_en;  // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;  // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;  // From ctrl_initiator
-  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;  // From request_table
-  wire [TABLE_ENTRIES         -1:0] done;  // From request_table
-  wire                              if_valid_en;  // From axi4 interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;  // From axi4 interface
-  wire                              if_valid_set;  // From axi4 interface
-  wire                              if_validrd_en;  // From axi4 interface
-  wire                              if_write_en;  // From axi4 interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;  // From axi4 interface
-  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;  // From axi4 interface
-  wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;  // From axi4 interface
-  wire [TABLE_ENTRIES         -1:0] valid;  // From request_table
-  wire [                       3:0] axi4_target_hprot;  // From target
-  // End of automatics
+  wire                              ctrl_done_en;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;
+  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;
+  wire [TABLE_ENTRIES         -1:0] done;
+  wire                              if_valid_en;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;
+  wire                              if_valid_set;
+  wire                              if_validrd_en;
+  wire                              if_write_en;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;
+  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;
+  wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;
+  wire [TABLE_ENTRIES         -1:0] valid;
 
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_in_read_pos;
@@ -174,32 +219,52 @@ module peripheral_dma_top_axi4 #(
   reg  [                       1:0] axi4_arb;
   reg  [                       1:0] nxt_axi4_arb;
 
+  wire                              axi4_req_active;
+  wire                              axi4_res_active;
+  wire                              axi4_target_active;
   wire                              axi4_arb_active;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign axi4_if_hresp     = 1'b0;
-
   assign ctrl_out_read_pos = 0;
   assign ctrl_in_read_pos  = 0;
   assign ctrl_write_pos    = 0;
 
   peripheral_dma_interface_axi4 #(
-    .TILEID(TILEID)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID)
   ) dma_interface_axi4 (
     .clk(clk),
     .rst(rst),
 
-    .axi4_if_hsel     (axi4_if_hsel),
-    .axi4_if_haddr    (axi4_if_haddr[ADDR_WIDTH-1:0]),
-    .axi4_if_hrdata   (axi4_if_hrdata[DATA_WIDTH-1:0]),
-    .axi4_if_hmastlock(axi4_if_hmastlock),
-    .axi4_if_hwrite   (axi4_if_hwrite),
+    .axi4_if_awaddr (axi4_if_awaddr[ADDR_WIDTH-1:0]),
+    .axi4_if_awprot (axi4_if_awprot[2:0]),
+    .axi4_if_awvalid(axi4_if_awvalid),
+    .axi4_if_awready(axi4_if_awready),
 
-    .axi4_if_hwdata(axi4_if_hwdata[DATA_WIDTH-1:0]),
-    .axi4_if_hready(axi4_if_hready),
+    .axi4_if_wdata (axi4_if_wdata[DATA_WIDTH-1:0]),
+    .axi4_if_wstrb (axi4_if_wstrb[3:0]),
+    .axi4_if_wvalid(axi4_if_wvalid),
+    .axi4_if_wready(axi4_if_wready),
+
+    .axi4_if_bresp (axi4_if_bresp[1:0]),
+    .axi4_if_bvalid(axi4_if_bvalid),
+    .axi4_if_bready(axi4_if_bready),
+
+    .axi4_if_araddr (axi4_if_araddr[ADDR_WIDTH-1:0]),
+    .axi4_if_arprot (axi4_if_arprot[2:0]),
+    .axi4_if_arvalid(axi4_if_arvalid),
+    .axi4_if_arready(axi4_if_arready),
+
+    .axi4_if_rdata (axi4_if_rdata[DATA_WIDTH-1:0]),
+    .axi4_if_rresp (axi4_if_rresp[1:0]),
+    .axi4_if_rvalid(axi4_if_rvalid),
+    .axi4_if_rready(axi4_if_rready),
 
     .if_write_req   (if_write_req[DMA_REQUEST_WIDTH-1:0]),
     .if_write_pos   (if_write_pos[TABLE_ENTRIES_PTRWIDTH-1:0]),
@@ -215,7 +280,9 @@ module peripheral_dma_top_axi4 #(
   );
 
   peripheral_dma_request_table #(
-    .GENERATE_INTERRUPT(GENERATE_INTERRUPT)
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .GENERATE_INTERRUPT    (GENERATE_INTERRUPT)
   ) dma_request_table (
     .clk(clk),
     .rst(rst),
@@ -243,7 +310,12 @@ module peripheral_dma_top_axi4 #(
   );
 
   peripheral_dma_initiator_axi4 #(
-    .TILEID(TILEID)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_initiator_axi4 (
     .clk(clk),
     .rst(rst),
@@ -264,34 +336,62 @@ module peripheral_dma_top_axi4 #(
     .noc_in_valid(noc_in_res_valid),
     .noc_in_ready(noc_in_res_ready),
 
-    .axi4_req_hsel     (axi4_req_hsel),
-    .axi4_req_haddr    (axi4_req_haddr[ADDR_WIDTH-1:0]),
-    .axi4_req_hwdata   (axi4_req_hwdata[DATA_WIDTH-1:0]),
-    .axi4_req_hwrite   (axi4_req_hwrite),
-    .axi4_req_hburst   (axi4_req_hburst[2:0]),
-    .axi4_req_hprot    (axi4_req_hprot[3:0]),
-    .axi4_req_htrans   (axi4_req_htrans[1:0]),
-    .axi4_req_hmastlock(axi4_req_hmastlock),
+    .axi4_req_awaddr (axi4_req_awaddr[ADDR_WIDTH-1:0]),
+    .axi4_req_awprot (axi4_req_awprot[2:0]),
+    .axi4_req_awvalid(axi4_req_awvalid),
+    .axi4_req_awready(axi4_req_awready),
 
-    .axi4_req_hrdata(axi4_req_hrdata[DATA_WIDTH-1:0]),
-    .axi4_req_hready(axi4_req_hready),
+    .axi4_req_wdata (axi4_req_wdata[DATA_WIDTH-1:0]),
+    .axi4_req_wstrb (axi4_req_wstrb[3:0]),
+    .axi4_req_wvalid(axi4_req_wvalid),
+    .axi4_req_wready(axi4_req_wready),
 
-    .axi4_res_hsel     (axi4_res_hsel),
-    .axi4_res_haddr    (axi4_res_haddr[ADDR_WIDTH-1:0]),
-    .axi4_res_hwdata   (axi4_res_hwdata[DATA_WIDTH-1:0]),
-    .axi4_res_hwrite   (axi4_res_hwrite),
-    .axi4_res_hburst   (axi4_res_hburst[2:0]),
-    .axi4_res_hprot    (axi4_res_hprot[3:0]),
-    .axi4_res_htrans   (axi4_res_htrans[1:0]),
-    .axi4_res_hmastlock(axi4_res_hmastlock),
+    .axi4_req_bresp (axi4_req_bresp[1:0]),
+    .axi4_req_bvalid(axi4_req_bvalid),
+    .axi4_req_bready(axi4_req_bready),
 
-    .axi4_res_hrdata(axi4_res_hrdata[DATA_WIDTH-1:0]),
-    .axi4_res_hready(axi4_res_hready)
+    .axi4_req_araddr (axi4_req_araddr[ADDR_WIDTH-1:0]),
+    .axi4_req_arprot (axi4_req_arprot[2:0]),
+    .axi4_req_arvalid(axi4_req_arvalid),
+    .axi4_req_arready(axi4_req_arready),
+
+    .axi4_req_rdata (axi4_req_rdata[DATA_WIDTH-1:0]),
+    .axi4_req_rresp (axi4_req_rresp[1:0]),
+    .axi4_req_rvalid(axi4_req_rvalid),
+    .axi4_req_rready(axi4_req_rready),
+
+    .axi4_res_awaddr (axi4_res_awaddr[ADDR_WIDTH-1:0]),
+    .axi4_res_awprot (axi4_res_awprot[2:0]),
+    .axi4_res_awvalid(axi4_res_awvalid),
+    .axi4_res_awready(axi4_res_awready),
+
+    .axi4_res_wdata (axi4_res_wdata[DATA_WIDTH-1:0]),
+    .axi4_res_wstrb (axi4_res_wstrb[3:0]),
+    .axi4_res_wvalid(axi4_res_wvalid),
+    .axi4_res_wready(axi4_res_wready),
+
+    .axi4_res_bresp (axi4_res_bresp[1:0]),
+    .axi4_res_bvalid(axi4_res_bvalid),
+    .axi4_res_bready(axi4_res_bready),
+
+    .axi4_res_araddr (axi4_res_araddr[ADDR_WIDTH-1:0]),
+    .axi4_res_arprot (axi4_res_arprot[2:0]),
+    .axi4_res_arvalid(axi4_res_arvalid),
+    .axi4_res_arready(axi4_res_arready),
+
+    .axi4_res_rdata (axi4_res_rdata[DATA_WIDTH-1:0]),
+    .axi4_res_rresp (axi4_res_rresp[1:0]),
+    .axi4_res_rvalid(axi4_res_rvalid),
+    .axi4_res_rready(axi4_res_rready)
   );
 
   peripheral_dma_target_axi4 #(
-    .TILEID         (TILEID),
-    .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_target_axi4 (
     .clk(clk),
     .rst(rst),
@@ -304,17 +404,29 @@ module peripheral_dma_top_axi4 #(
     .noc_in_valid(noc_in_req_valid),
     .noc_in_ready(noc_in_req_ready),
 
-    .axi4_hsel     (axi4_target_hsel),
-    .axi4_haddr    (axi4_target_haddr[ADDR_WIDTH-1:0]),
-    .axi4_hwdata   (axi4_target_hwdata[DATA_WIDTH-1:0]),
-    .axi4_hwrite   (axi4_target_hwrite),
-    .axi4_hburst   (axi4_target_hburst[2:0]),
-    .axi4_hprot    (axi4_target_hprot[3:0]),
-    .axi4_htrans   (axi4_target_htrans[1:0]),
-    .axi4_hmastlock(axi4_target_hmastlock),
+    .axi4_awaddr (axi4_target_awaddr[ADDR_WIDTH-1:0]),
+    .axi4_awprot (axi4_target_awprot[2:0]),
+    .axi4_awvalid(axi4_target_awvalid),
+    .axi4_awready(axi4_target_awready),
 
-    .axi4_hrdata(axi4_target_hrdata[DATA_WIDTH-1:0]),
-    .axi4_hready(axi4_target_hready)
+    .axi4_wdata (axi4_target_wdata[DATA_WIDTH-1:0]),
+    .axi4_wstrb (axi4_target_wstrb[3:0]),
+    .axi4_wvalid(axi4_target_wvalid),
+    .axi4_wready(axi4_target_wready),
+
+    .axi4_bresp (axi4_target_bresp[1:0]),
+    .axi4_bvalid(axi4_target_bvalid),
+    .axi4_bready(axi4_target_bready),
+
+    .axi4_araddr (axi4_target_araddr[ADDR_WIDTH-1:0]),
+    .axi4_arprot (axi4_target_arprot[2:0]),
+    .axi4_arvalid(axi4_target_arvalid),
+    .axi4_arready(axi4_target_arready),
+
+    .axi4_rdata (axi4_target_rdata[DATA_WIDTH-1:0]),
+    .axi4_rresp (axi4_target_rresp[1:0]),
+    .axi4_rvalid(axi4_target_rvalid),
+    .axi4_rready(axi4_target_rready)
   );
 
   always @(posedge clk) begin
@@ -325,17 +437,21 @@ module peripheral_dma_top_axi4 #(
     end
   end
 
-  assign axi4_arb_active = ((axi4_arb == axi4_arb_req) & axi4_req_hmastlock) | ((axi4_arb == axi4_arb_res) & axi4_res_hmastlock) | ((axi4_arb == axi4_arb_target) & axi4_target_hmastlock);
+  assign axi4_req_active    = axi4_req_arvalid | axi4_req_rready;
+  assign axi4_res_active    = axi4_res_awvalid | axi4_res_wvalid | axi4_res_bready;
+  assign axi4_target_active = axi4_target_awvalid | axi4_target_wvalid | axi4_target_bready | axi4_target_arvalid | axi4_target_rready;
+
+  assign axi4_arb_active    = ((axi4_arb == axi4_arb_req) & axi4_req_active) | ((axi4_arb == axi4_arb_res) & axi4_res_active) | ((axi4_arb == axi4_arb_target) & axi4_target_active);
 
   always @(*) begin
     if (axi4_arb_active) begin
       nxt_axi4_arb = axi4_arb;
     end else begin
-      if (axi4_target_hmastlock) begin
+      if (axi4_target_active) begin
         nxt_axi4_arb = axi4_arb_target;
-      end else if (axi4_res_hmastlock) begin
+      end else if (axi4_res_active) begin
         nxt_axi4_arb = axi4_arb_res;
-      end else if (axi4_req_hmastlock) begin
+      end else if (axi4_req_active) begin
         nxt_axi4_arb = axi4_arb_req;
       end else begin
         nxt_axi4_arb = axi4_arb_target;
@@ -343,68 +459,106 @@ module peripheral_dma_top_axi4 #(
     end
   end
 
-  assign axi4_hsize = 3'b0;
   always @(*) begin
+    axi4_awaddr         = {ADDR_WIDTH{1'b0}};
+    axi4_awprot         = AXI_PROTECTION_NORMAL;
+    axi4_awvalid        = 1'b0;
+    axi4_wdata          = {DATA_WIDTH{1'b0}};
+    axi4_wstrb          = 4'b0000;
+    axi4_wvalid         = 1'b0;
+    axi4_bready         = 1'b0;
+    axi4_araddr         = {ADDR_WIDTH{1'b0}};
+    axi4_arprot         = AXI_PROTECTION_NORMAL;
+    axi4_arvalid        = 1'b0;
+    axi4_rready         = 1'b0;
+
+    axi4_req_awready    = 1'b0;
+    axi4_req_wready     = 1'b0;
+    axi4_req_bresp      = AXI_RESPONSE_OKAY;
+    axi4_req_bvalid     = 1'b0;
+    axi4_req_arready    = 1'b0;
+    axi4_req_rdata      = {DATA_WIDTH{1'b0}};
+    axi4_req_rresp      = AXI_RESPONSE_OKAY;
+    axi4_req_rvalid     = 1'b0;
+
+    axi4_res_awready    = 1'b0;
+    axi4_res_wready     = 1'b0;
+    axi4_res_bresp      = AXI_RESPONSE_OKAY;
+    axi4_res_bvalid     = 1'b0;
+    axi4_res_arready    = 1'b0;
+    axi4_res_rdata      = {DATA_WIDTH{1'b0}};
+    axi4_res_rresp      = AXI_RESPONSE_OKAY;
+    axi4_res_rvalid     = 1'b0;
+
+    axi4_target_awready = 1'b0;
+    axi4_target_wready  = 1'b0;
+    axi4_target_bresp   = AXI_RESPONSE_OKAY;
+    axi4_target_bvalid  = 1'b0;
+    axi4_target_arready = 1'b0;
+    axi4_target_rdata   = {DATA_WIDTH{1'b0}};
+    axi4_target_rresp   = AXI_RESPONSE_OKAY;
+    axi4_target_rvalid  = 1'b0;
+
     if (axi4_arb == axi4_arb_target) begin
-      axi4_haddr         = axi4_target_haddr;
-      axi4_hwdata        = axi4_target_hwdata;
-      axi4_hmastlock     = axi4_target_hmastlock;
-      axi4_hsel          = axi4_target_hsel;
-      axi4_hprot         = axi4_target_hprot;
-      axi4_hwrite        = axi4_target_hwrite;
-      axi4_htrans        = axi4_target_htrans;
-      axi4_hburst        = axi4_target_hburst;
-      axi4_target_hready = axi4_hready;
-      axi4_target_hrdata = axi4_hrdata;
-      axi4_req_hready    = 1'b0;
-      axi4_req_hrdata    = 32'hx;
-      axi4_res_hready    = 1'b0;
-      axi4_res_hrdata    = 32'hx;
+      axi4_awaddr         = axi4_target_awaddr;
+      axi4_awprot         = axi4_target_awprot;
+      axi4_awvalid        = axi4_target_awvalid;
+      axi4_wdata          = axi4_target_wdata;
+      axi4_wstrb          = axi4_target_wstrb;
+      axi4_wvalid         = axi4_target_wvalid;
+      axi4_bready         = axi4_target_bready;
+      axi4_araddr         = axi4_target_araddr;
+      axi4_arprot         = axi4_target_arprot;
+      axi4_arvalid        = axi4_target_arvalid;
+      axi4_rready         = axi4_target_rready;
+      axi4_target_awready = axi4_awready;
+      axi4_target_wready  = axi4_wready;
+      axi4_target_bresp   = axi4_bresp;
+      axi4_target_bvalid  = axi4_bvalid;
+      axi4_target_arready = axi4_arready;
+      axi4_target_rdata   = axi4_rdata;
+      axi4_target_rresp   = axi4_rresp;
+      axi4_target_rvalid  = axi4_rvalid;
     end else if (axi4_arb == axi4_arb_res) begin
-      axi4_haddr         = axi4_res_haddr;
-      axi4_hwdata        = axi4_res_hwdata;
-      axi4_hmastlock     = axi4_res_hmastlock;
-      axi4_hsel          = axi4_res_hsel;
-      axi4_hprot         = axi4_res_hprot;
-      axi4_hwrite        = axi4_res_hwrite;
-      axi4_htrans        = axi4_res_htrans;
-      axi4_hburst        = axi4_res_hburst;
-      axi4_res_hready    = axi4_hready;
-      axi4_res_hrdata    = axi4_hrdata;
-      axi4_req_hready    = 1'b0;
-      axi4_req_hrdata    = 32'hx;
-      axi4_target_hready = 1'b0;
-      axi4_target_hrdata = 32'hx;
+      axi4_awaddr      = axi4_res_awaddr;
+      axi4_awprot      = axi4_res_awprot;
+      axi4_awvalid     = axi4_res_awvalid;
+      axi4_wdata       = axi4_res_wdata;
+      axi4_wstrb       = axi4_res_wstrb;
+      axi4_wvalid      = axi4_res_wvalid;
+      axi4_bready      = axi4_res_bready;
+      axi4_araddr      = axi4_res_araddr;
+      axi4_arprot      = axi4_res_arprot;
+      axi4_arvalid     = axi4_res_arvalid;
+      axi4_rready      = axi4_res_rready;
+      axi4_res_awready = axi4_awready;
+      axi4_res_wready  = axi4_wready;
+      axi4_res_bresp   = axi4_bresp;
+      axi4_res_bvalid  = axi4_bvalid;
+      axi4_res_arready = axi4_arready;
+      axi4_res_rdata   = axi4_rdata;
+      axi4_res_rresp   = axi4_rresp;
+      axi4_res_rvalid  = axi4_rvalid;
     end else if (axi4_arb == axi4_arb_req) begin
-      axi4_haddr         = axi4_req_haddr;
-      axi4_hwdata        = axi4_req_hwdata;
-      axi4_hmastlock     = axi4_req_hmastlock;
-      axi4_hsel          = axi4_req_hsel;
-      axi4_hprot         = axi4_req_hprot;
-      axi4_hwrite        = axi4_req_hwrite;
-      axi4_htrans        = axi4_req_htrans;
-      axi4_hburst        = axi4_req_hburst;
-      axi4_req_hready    = axi4_hready;
-      axi4_req_hrdata    = axi4_hrdata;
-      axi4_res_hready    = 1'b0;
-      axi4_res_hrdata    = 32'hx;
-      axi4_target_hready = 1'b0;
-      axi4_target_hrdata = 32'hx;
-    end else begin
-      axi4_haddr         = 32'h0;
-      axi4_hwdata        = 32'h0;
-      axi4_hmastlock     = 1'b0;
-      axi4_hsel          = 1'b0;
-      axi4_hprot         = 4'h0;
-      axi4_hwrite        = 1'b0;
-      axi4_htrans        = 2'b00;
-      axi4_hburst        = 3'b000;
-      axi4_req_hready    = 1'b0;
-      axi4_req_hrdata    = 32'hx;
-      axi4_res_hready    = 1'b0;
-      axi4_res_hrdata    = 32'hx;
-      axi4_target_hready = 1'b0;
-      axi4_target_hrdata = 32'hx;
+      axi4_awaddr      = axi4_req_awaddr;
+      axi4_awprot      = axi4_req_awprot;
+      axi4_awvalid     = axi4_req_awvalid;
+      axi4_wdata       = axi4_req_wdata;
+      axi4_wstrb       = axi4_req_wstrb;
+      axi4_wvalid      = axi4_req_wvalid;
+      axi4_bready      = axi4_req_bready;
+      axi4_araddr      = axi4_req_araddr;
+      axi4_arprot      = axi4_req_arprot;
+      axi4_arvalid     = axi4_req_arvalid;
+      axi4_rready      = axi4_req_rready;
+      axi4_req_awready = axi4_awready;
+      axi4_req_wready  = axi4_wready;
+      axi4_req_bresp   = axi4_bresp;
+      axi4_req_bvalid  = axi4_bvalid;
+      axi4_req_arready = axi4_arready;
+      axi4_req_rdata   = axi4_rdata;
+      axi4_req_rresp   = axi4_rresp;
+      axi4_req_rvalid  = axi4_rvalid;
     end
   end
 endmodule

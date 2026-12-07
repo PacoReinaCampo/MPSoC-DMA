@@ -48,10 +48,10 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_initiator_wb is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16
     );
@@ -144,7 +144,7 @@ architecture rtl of peripheral_dma_initiator_wb is
       ADDR_WIDTH             : integer := 32;
       DATA_WIDTH             : integer := 32;
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
       );
@@ -184,9 +184,9 @@ architecture rtl of peripheral_dma_initiator_wb is
     generic (
       ADDR_WIDTH             : integer := 32;
       DATA_WIDTH             : integer := 32;
-      FLIT_WIDTH             : integer := FLIT_WIDTH;
+      FLIT_WIDTH             : integer := 34;
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       NOC_PACKET_SIZE        : integer := 16;
       STATE_WIDTH            : integer := 2;
 
@@ -208,8 +208,8 @@ architecture rtl of peripheral_dma_initiator_wb is
       wb_cyc_o : out std_logic;
       wb_stb_o : out std_logic;
       wb_we_o  : out std_logic;
-      wb_dat_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_dat_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      wb_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      wb_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
       wb_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
       wb_cti_o : out std_logic_vector(2 downto 0);
       wb_bte_o : out std_logic_vector(1 downto 0);
@@ -241,6 +241,10 @@ begin
   ------------------------------------------------------------------------------
 
   wb_initiator_req : peripheral_dma_initiator_req_wb
+    generic map (
+      ADDR_WIDTH => ADDR_WIDTH,
+      DATA_WIDTH => DATA_WIDTH
+      )
     port map (
       -- Outputs
       wb_req_cyc_o   => wb_req_cyc_o,
@@ -267,8 +271,12 @@ begin
 
   initiator_nocreq : peripheral_dma_initiator_nocreq
     generic map (
-      TILEID          => TILEID,
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs
@@ -294,7 +302,11 @@ begin
 
   wb_initiator_nocres : peripheral_dma_initiator_nocres_wb
     generic map (
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs

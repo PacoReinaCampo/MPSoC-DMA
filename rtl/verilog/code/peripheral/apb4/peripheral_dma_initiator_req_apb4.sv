@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -36,6 +36,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
+//   Michael Tempelmeier <michael.tempelmeier@tum.de>
 //   Stefan Wallentowitz <stefan@wallentowitz.de>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -48,24 +49,25 @@ module peripheral_dma_initiator_req_apb4 #(
   input clk,
   input rst,
 
-  output reg                  apb4_req_hsel,
-  output reg [ADDR_WIDTH-1:0] apb4_req_haddr,
-  output     [DATA_WIDTH-1:0] apb4_req_hwdata,
-  output                      apb4_req_hwrite,
-  output reg [           2:0] apb4_req_hburst,
-  output     [           3:0] apb4_req_hprot,
-  output     [           1:0] apb4_req_htrans,
-  output reg                  apb4_req_hmastlock,
+  // APB4 read interface
+  output reg                  apb4_req_psel,
+  output reg                  apb4_req_penable,
+  output     [ADDR_WIDTH-1:0] apb4_req_paddr,
+  output                      apb4_req_pwrite,
+  output     [DATA_WIDTH-1:0] apb4_req_pwdata,
+  output     [           3:0] apb4_req_pstrb,
+  output     [           2:0] apb4_req_pprot,
 
-  input [DATA_WIDTH-1:0] apb4_req_hrdata,
-  input                  apb4_req_hready,
+  input [DATA_WIDTH-1:0] apb4_req_prdata,
+  input                  apb4_req_pready,
+  input                  apb4_req_pslverr,
 
   input                                req_start,
   input                                req_is_l2r,
   input  [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size,
-  input  [ADDR_WIDTH             -1:0] req_laddr,
+  input  [             ADDR_WIDTH-1:0] req_laddr,
   output                               req_data_valid,
-  output [DATA_WIDTH             -1:0] req_data,
+  output [             DATA_WIDTH-1:0] req_data,
   input                                req_data_ready
 );
 
@@ -73,50 +75,38 @@ module peripheral_dma_initiator_req_apb4 #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  // Wishbone state machine
-  localparam WB_REQ_WIDTH = 2;
-  localparam WB_REQ_IDLE = 2'b00;
-  localparam WB_REQ_DATA = 2'b01;
-  localparam WB_REQ_WAIT = 2'b10;
+  localparam APB_REQ_IDLE   = 2'b00;
+  localparam APB_REQ_SETUP  = 2'b01;
+  localparam APB_REQ_ACCESS = 2'b10;
+  localparam APB_REQ_WAIT   = 2'b11;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
   // State logic
-  reg     [           WB_REQ_WIDTH-1:0] wb_req_state;
-  reg     [           WB_REQ_WIDTH-1:0] nxt_apb4_req_state;
+  reg  [                       1:0] apb4_req_state;
+  reg  [                       1:0] nxt_apb4_req_state;
 
   // Counter for the state machine for loaded words
-  reg     [DMA_REQFIELD_SIZE_WIDTH-3:0] wb_req_count;
-  reg     [DMA_REQFIELD_SIZE_WIDTH-3:0] nxt_apb4_req_count;
+  reg  [DMA_REQFIELD_SIZE_WIDTH-3:0] apb4_req_count;
+  reg  [DMA_REQFIELD_SIZE_WIDTH-3:0] nxt_apb4_req_count;
 
-  // The wishbone data fetch and the NoC interface are seperated by a FIFO.
-  // This FIFO relaxes problems with bursts and their termination and decouples
-  // the timing of the NoC side and the wishbone side (in terms of termination).
+  // The fifo between APB4 and NoC
+  reg  [            DATA_WIDTH-1:0] data_fifo       [0:2];  // data storage
+  wire                              data_fifo_pop;          // NoC pops
+  reg                               data_fifo_push;         // APB4 pushes
 
-  // The intermediate store a FIFO of three elements
-  //
-  // There should be no combinatorial path from input to output, so
-  // that it takes one cycle before the wishbone interface knows
-  // about back pressure from the NoC. Additionally, the wishbone
-  // interface needs one extra cycle for burst termination. The data
-  // should be stored and not discarded. Finally, there is one
-  // element in the FIFO that is the normal timing decoupling.
+  wire [            DATA_WIDTH-1:0] data_fifo_out;          // Current first element
+  wire [            DATA_WIDTH-1:0] data_fifo_in;           // Push element
 
-  reg     [             DATA_WIDTH-1:0] data_fifo                                     [0:2];  // data storage
-  wire                                  data_fifo_pop;  // NoC pops
-  reg                                   data_fifo_push;  // WB pushes
-
-  wire    [             DATA_WIDTH-1:0] data_fifo_out;  // Current first element
-  wire    [             DATA_WIDTH-1:0] data_fifo_in;  // Push element
   // Shift register for current position (4th bit is full mark)
-  reg     [                        3:0] data_fifo_pos;
+  reg  [                       3:0] data_fifo_pos;
 
-  wire                                  data_fifo_empty;  // FIFO empty
-  wire                                  data_fifo_ready;  // FIFO accepts new elements
+  wire                              data_fifo_empty;        // FIFO empty
+  wire                              data_fifo_ready;        // FIFO accepts new elements
 
-  integer                               i;
+  integer                           i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -127,17 +117,15 @@ module peripheral_dma_initiator_req_apb4 #(
   assign req_data_valid  = ~data_fifo_empty;
   assign req_data        = data_fifo_out;
 
-  assign data_fifo_empty = data_fifo_pos[0];  // Empty when pushing to first one
-  assign data_fifo_out   = data_fifo[0];  // First element is out
-
-  // FIFO is not ready when back-pressure would result in discarded data,
-  // that is, we need one store element (high-water).
+  assign data_fifo_empty = data_fifo_pos[0];
+  assign data_fifo_out   = data_fifo[0];
+  assign data_fifo_in    = apb4_req_prdata;
   assign data_fifo_ready = ~|data_fifo_pos[3:2];
 
   // FIFO position pointer logic
   always @(posedge clk) begin
     if (rst) begin
-      data_fifo_pos <= 4'b001;
+      data_fifo_pos <= 4'b0001;
     end else begin
       if (data_fifo_push & ~data_fifo_pop) begin
         // push and no pop
@@ -181,105 +169,73 @@ module peripheral_dma_initiator_req_apb4 #(
     end
   end
 
-  // Wishbone interface logic
+  // APB4 interface logic (read-only master)
+  assign apb4_req_pwrite = 1'b0;
+  assign apb4_req_pwdata = {DATA_WIDTH{1'b0}};
+  assign apb4_req_pstrb  = 4'b0000;
+  assign apb4_req_pprot  = 3'b000;
 
-  // Statically zero (this interface reads)
-  assign apb4_req_hwdata = 32'h0000_0000;
-  assign apb4_req_hwrite = 1'b0;
-
-  // We only support full (aligned) word transfers
-  assign apb4_req_hprot  = 4'b1111;
-
-  // We only need linear bursts
-  assign apb4_req_htrans = 2'b00;
-
-  // The input to the fifo is the data from the bus
-  assign data_fifo_in    = apb4_req_hrdata;
+  // We calculate the address offset
+  assign apb4_req_paddr  = req_laddr + (apb4_req_count << 2);
 
   // Next state, wishbone combinatorial signals and counting
   always @(*) begin
     // Signal defaults
-    nxt_apb4_req_count = wb_req_count;
-    apb4_req_hsel      = 1'b0;
-    apb4_req_hmastlock = 1'b0;
+    apb4_req_psel      = 1'b0;
+    apb4_req_penable   = 1'b0;
+    nxt_apb4_req_count = apb4_req_count;
     data_fifo_push     = 1'b0;
 
-    apb4_req_haddr     = 32'hx;
-    apb4_req_hburst    = 3'b000;
-
-    case (wb_req_state)
-      WB_REQ_IDLE: begin
+    case (apb4_req_state)
+      APB_REQ_IDLE: begin
         // We are idle'ing
-
-        // Always reset counter
-        nxt_apb4_req_count = 0;
-
         if (req_start & req_is_l2r) begin
-          // start when new request is handled and it is a L2R
-          // request. Direct transition to data fetching from bus,
-          // as the FIFO is always empty at this point.
-          nxt_apb4_req_state = WB_REQ_DATA;
+          // start when new request is handled and values are saved
+          nxt_apb4_req_state = APB_REQ_SETUP;
         end else begin
           // otherwise keep idle'ing
-          nxt_apb4_req_state = WB_REQ_IDLE;
+          nxt_apb4_req_state = APB_REQ_IDLE;
         end
+        // reset word counter
+        nxt_apb4_req_count = 0;
       end
-      WB_REQ_DATA: begin
-        // We get data from the bus
-
-        // Signal cycle and strobe. We do bursts, but don't insert
-        // wait states, so both of them are always equal.
-        apb4_req_hsel      = 1'b1;
-        apb4_req_hmastlock = 1'b1;
-
-        // The address is the base address plus the counter
-        // Counter counts words, not bytes
-        apb4_req_haddr     = req_laddr + (wb_req_count << 2);
-
-        if (~data_fifo_ready | (wb_req_count == req_size - 1)) begin
-          // If fifo gets full next cycle, do cycle termination
-          apb4_req_hburst = 3'b111;
-        end else begin
-          // As long as we can also store the _next_ element in
-          // the fifo, signal we are in an incrementing burst
-          apb4_req_hburst = 3'b010;
-        end
-
-        if (apb4_req_hready) begin
-          // When this request was successfull..
-
-          // increment word counter
-          nxt_apb4_req_count = wb_req_count + 1;
-          // signal push to data fifo
+      APB_REQ_SETUP: begin
+        // APB4 Setup phase
+        apb4_req_psel      = 1'b1;
+        apb4_req_penable   = 1'b0;
+        nxt_apb4_req_state = APB_REQ_ACCESS;
+      end
+      APB_REQ_ACCESS: begin
+        // APB4 Access phase
+        apb4_req_psel    = 1'b1;
+        apb4_req_penable = 1'b1;
+        if (apb4_req_pready) begin
           data_fifo_push     = 1'b1;
-
-          if (wb_req_count == req_size - 1) begin
+          nxt_apb4_req_count = apb4_req_count + 1;
+          if (apb4_req_count == req_size - 1) begin
             // This was the last word
-            nxt_apb4_req_state = WB_REQ_IDLE;
+            nxt_apb4_req_state = APB_REQ_IDLE;
           end else if (data_fifo_ready) begin
-            // when FIFO can still get data, we stay here
-            nxt_apb4_req_state = WB_REQ_DATA;
+            // Start next APB4 transfer
+            nxt_apb4_req_state = APB_REQ_SETUP;
           end else begin
-            // .. otherwise we wait for FIFO to become ready
-            nxt_apb4_req_state = WB_REQ_WAIT;
+            // Wait for FIFO space
+            nxt_apb4_req_state = APB_REQ_WAIT;
           end
         end else begin
-          // ..otherwise we still wait for the acknowledgement
-          nxt_apb4_req_state = WB_REQ_DATA;
+          nxt_apb4_req_state = APB_REQ_ACCESS;
         end
       end
-      WB_REQ_WAIT: begin
+      APB_REQ_WAIT: begin
         // Waiting for FIFO to accept new data
         if (data_fifo_ready) begin
-          // FIFO ready, restart burst
-          nxt_apb4_req_state = WB_REQ_DATA;
+          nxt_apb4_req_state = APB_REQ_SETUP;
         end else begin
-          // wait
-          nxt_apb4_req_state = WB_REQ_WAIT;
+          nxt_apb4_req_state = APB_REQ_WAIT;
         end
       end
       default: begin
-        nxt_apb4_req_state = WB_REQ_IDLE;
+        nxt_apb4_req_state = APB_REQ_IDLE;
       end
     endcase
   end
@@ -287,11 +243,11 @@ module peripheral_dma_initiator_req_apb4 #(
   // Sequential part of the state machine
   always @(posedge clk) begin
     if (rst) begin
-      wb_req_state <= WB_REQ_IDLE;
-      wb_req_count <= 0;
+      apb4_req_state <= APB_REQ_IDLE;
+      apb4_req_count <= 0;
     end else begin
-      wb_req_state <= nxt_apb4_req_state;
-      wb_req_count <= nxt_apb4_req_count;
+      apb4_req_state <= nxt_apb4_req_state;
+      apb4_req_count <= nxt_apb4_req_count;
     end
   end
 endmodule

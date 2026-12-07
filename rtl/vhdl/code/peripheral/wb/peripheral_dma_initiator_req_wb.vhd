@@ -48,8 +48,8 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_initiator_req_wb is
   generic (
-    ADDR_WIDTH : integer := 64;
-    DATA_WIDTH : integer := 64
+    ADDR_WIDTH : integer := 32;
+    DATA_WIDTH : integer := 32
     );
   port (
     clk : in std_logic;
@@ -136,12 +136,12 @@ architecture rtl of peripheral_dma_initiator_req_wb is
   function reduce_nor (
     reduce_nor_in : std_logic_vector
     ) return std_logic is
-    variable reduce_nor_out : std_logic := '0';
+    variable reduce_or_out : std_logic := '0';
   begin
     for i in reduce_nor_in'range loop
-      reduce_nor_out := reduce_nor_out nor reduce_nor_in(i);
+      reduce_or_out := reduce_or_out or reduce_nor_in(i);
     end loop;
-    return reduce_nor_out;
+    return not reduce_or_out;
   end reduce_nor;
 
 begin
@@ -212,7 +212,7 @@ begin
   -- Wishbone interface logic
 
   -- Statically zero (this interface reads)
-  wb_req_dat_o <= X"0000_0000";
+  wb_req_dat_o <= (others => '0');
   wb_req_we_o  <= '0';
 
   -- We only support full (aligned) word transfers
@@ -225,7 +225,7 @@ begin
   data_fifo_in <= wb_req_dat_i;
 
   -- Next state, wishbone combinatorial signals and counting
-  processing_2 : process (wb_req_state)
+  processing_2 : process (wb_req_state, wb_req_count, req_start, req_is_l2r, req_laddr, req_size, data_fifo_ready, wb_req_ack_i)
   begin
     -- Signal defaults
     nxt_wb_req_count <= wb_req_count;
@@ -261,7 +261,7 @@ begin
 
         -- The address is the base address plus the counter
         -- Counter counts words, not bytes
-        wb_req_adr_o <= std_logic_vector(unsigned(req_laddr)+(unsigned(wb_req_count) sll 2));
+        wb_req_adr_o <= std_logic_vector(unsigned(req_laddr)+(resize(unsigned(wb_req_count), ADDR_WIDTH) sll 2));
 
         if (data_fifo_ready = '0' or (unsigned(wb_req_count) = unsigned(req_size)-to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2))) then
           -- If fifo gets full next cycle, do cycle termination

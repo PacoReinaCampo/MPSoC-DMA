@@ -42,10 +42,26 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../verification/osvvm/application/bfm/wb/peripheral_osvvm_design.vhd
-vhdl2008 work ../../../../../../../verification/osvvm/application/bfm/wb/peripheral_osvvm_design_pkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/OsvvmScriptSettingsPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/OsvvmScriptSettingsPkg_default.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/TextUtilPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/ResolutionPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/NamePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/OsvvmGlobalPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/VendorCovApiPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/TranscriptPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/AlertLogPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/NameStorePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/MessageListPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/SortListPkg_int.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/RandomBasePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/RandomPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/RandomProcedurePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/CoveragePkg.vhd
 
-vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_osvvm_model.vhd
-vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_osvvm_model_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/peripheral/wb/peripheral_wb_pkg.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/application/bfm/wb/peripheral_design.vhd
 
-vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_osvvm_testbench.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_model.vhd
+
+vhdl2008 work ../../../../../../../verification/osvvm/library/bfm/wb/peripheral_testbench.vhd

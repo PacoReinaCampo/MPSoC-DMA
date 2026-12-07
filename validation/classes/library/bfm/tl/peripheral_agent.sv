@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Agent Class                                       //
+//              TileLink TL-UL Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,31 +39,15 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_agent;
-  // Driver method instantiation
   peripheral_driver    driver;
-
-  // Monitor method instantiation
   peripheral_monitor   monitor;
-
-  // Generator method instantiation
   peripheral_generator generator;
+  mailbox #(peripheral_transaction) generator_to_driver;
 
-  mailbox generator_to_driver;
-
-  // Virtual Interface
-  virtual peripheral_design_if vif;
-
-  // Constructor
-  function new(virtual peripheral_design_if vif, mailbox monitor_to_scoreboard);
+  function new(virtual peripheral_design_if vif, mailbox #(peripheral_transaction) monitor_to_scoreboard);
     generator_to_driver = new();
-
-    // Create driver method
-    driver = new(generator_to_driver, vif);
-
-    // Create monitor method
-    monitor = new(monitor_to_scoreboard, vif);
-
-    // Create generator method
+    driver    = new(generator_to_driver, vif);
+    monitor   = new(monitor_to_scoreboard, vif);
     generator = new(generator_to_driver);
   endfunction
 
@@ -71,7 +56,6 @@ class peripheral_agent;
       driver.run();
       monitor.run();
       generator.run();
-    join_any
+    join_none
   endtask
-
 endclass

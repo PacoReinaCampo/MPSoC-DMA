@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Test Class                                            //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,74 +38,42 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_uvm_sequence_item.sv"
-`include "peripheral_uvm_sequencer.sv"
-`include "peripheral_uvm_sequence.sv"
-`include "peripheral_uvm_driver.sv"
-`include "peripheral_uvm_monitor.sv"
-`include "peripheral_uvm_scoreboard.sv"
-`include "peripheral_uvm_agent.sv"
-`include "peripheral_uvm_environment.sv"
-
 class peripheral_uvm_test extends uvm_test;
-  // Virtual Interface
-  virtual peripheral_design_if vif;
-
-  // Environment method instantiation
-  peripheral_uvm_environment environment;
-
-  // Sequence method instantiation
-  peripheral_uvm_sequence   base_sequence;
-
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_test)
+  virtual peripheral_design_if vif;
+  peripheral_uvm_environment   environment;
+  peripheral_uvm_sequence      base_sequence;
 
-  // Constructor
-  function new(string name = "base_test", uvm_component parent = null);
+  function new(string name = "peripheral_uvm_test", uvm_component parent = null);
     super.new(name, parent);
   endfunction
 
-  // Build phase
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
-    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif)) begin
-      `uvm_fatal(get_type_name(), "Not set at top level");
-    end
-
-    // Create environment method
+    if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
+      `uvm_fatal(get_type_name(), "Virtual interface not set")
     environment = peripheral_uvm_environment::type_id::create("environment", this);
   endfunction
 
-  // Run phase
-  task run_phase(uvm_phase phase);
-    phase.raise_objection(this);
-
-    // Create sequence method
-    base_sequence = peripheral_uvm_sequence::type_id::create("base_sequence");
-
-    apply_reset();
-
-    repeat (5) begin
-      repeat (10) @(posedge vif.aclk);
-
-      base_sequence.start(environment.agent.sequencer);
-    end
-
-    phase.drop_objection(this);
-    `uvm_info(get_type_name, "End of TestCase", UVM_LOW);
+  task apply_reset();
+    vif.puc_rst  = 1'b1;
+    vif.per_addr = '0;
+    vif.per_din  = '0;
+    vif.per_en   = 1'b0;
+    vif.per_we   = 2'b00;
+    repeat (3) @(negedge vif.mclk);
+    vif.puc_rst  = 1'b0;
+    @(negedge vif.mclk);
   endtask
 
-  task apply_reset();
-    // Global Signals
-    vif.rst <= 0;  // Active LOW
-
-    vif.addr <= 0;
-    vif.din  <= 0;
-    vif.cen  <= 1;
-    vif.wen  <= 0;
-
-    repeat (5) @(posedge vif.mclk);
-
-    vif.rst <= 1;  // Inactive HIGH
+  task run_phase(uvm_phase phase);
+    phase.raise_objection(this);
+    apply_reset();
+    base_sequence = peripheral_uvm_sequence::type_id::create("base_sequence");
+    base_sequence.count = 8;
+    environment.scoreboard.expected_cnt = 2 * base_sequence.count + 1;
+    base_sequence.start(environment.agent.sequencer);
+    repeat (4) @(posedge vif.mclk);
+    phase.drop_objection(this);
   endtask
 endclass

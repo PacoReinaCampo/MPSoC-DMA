@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -42,8 +42,19 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/code/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
++incdir+../../../../../../../validation/classes/library/peripheral/ahb4
+../../../../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv
+../../../../../../../rtl/verilog/code/pkg/peripheral/ahb4/peripheral_ahb4_pkg.sv
+../../../../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_interface_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_req_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_nocres_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_target_ahb4.sv
+../../../../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_top_ahb4.sv
+../../../../../../../validation/classes/application/peripheral/ahb4/peripheral_dma_dut.sv
 ../../../../../../../validation/classes/application/peripheral/ahb4/peripheral_design.sv
-
 ../../../../../../../validation/classes/library/peripheral/ahb4/peripheral_testbench.sv

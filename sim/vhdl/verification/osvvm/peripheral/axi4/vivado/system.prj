@@ -16,7 +16,7 @@
 
 ///////////////////////////////////////////////////////////////////////////////////
 //                                                                               //
-// Copyright (c) 2015-2016 by the author(s)                                      //
+// Copyright (c) 2015-2025 by the author(s)                                      //
 //                                                                               //
 // Permission is hereby granted, free of charge, to any person obtaining a copy  //
 // of this software and associated documentation files (the "Software"), to deal //
@@ -42,10 +42,36 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-vhdl2008 work ../../../../../../../verification/osvvm/application/peripheral/axi4/peripheral_osvvm_design.vhd
-vhdl2008 work ../../../../../../../verification/osvvm/application/peripheral/axi4/peripheral_osvvm_design_pkg.vhd
-
-vhdl2008 work ../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_osvvm_model.vhd
-vhdl2008 work ../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_osvvm_model_pkg.vhd
-
-vhdl2008 work ../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_osvvm_testbench.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/OsvvmScriptSettingsPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/OsvvmScriptSettingsPkg_default.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/TextUtilPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/ResolutionPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/NamePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/OsvvmGlobalPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/VendorCovApiPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/TranscriptPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/AlertLogPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/NameStorePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/MessageListPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/SortListPkg_int.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/RandomBasePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/RandomPkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/RandomProcedurePkg.vhd
+vhdl2008 osvvm ../../../../../../../verification/osvvm/src/CoveragePkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/core/peripheral_dma_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/pkg/peripheral/axi4/peripheral_axi4_pkg.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_arbiter_rr.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_dma_packet_buffer.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_dma_request_table.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_interface_axi4.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_initiator_req_axi4.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_initiator_nocres_axi4.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_initiator_axi4.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_target_axi4.vhd
+vhdl2008 work ../../../../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_top_axi4.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/application/peripheral/axi4/peripheral_dma_dut.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/application/peripheral/axi4/peripheral_design.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_model.vhd
+vhdl2008 work ../../../../../../../verification/osvvm/library/peripheral/axi4/peripheral_testbench.vhd

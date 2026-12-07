@@ -46,11 +46,19 @@ use ieee.math_real.all;
 
 package peripheral_wb_pkg is
 
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
+
+  constant WB_ADDR_WIDTH : integer := 32;
+  constant WB_DATA_WIDTH : integer := 32;
+  constant WB_SEL_WIDTH  : integer := WB_DATA_WIDTH / 8;
+
   constant CLASSIC_CYCLE : std_logic := '0';
   constant BURST_CYCLE   : std_logic := '1';
 
-  constant READING : std_logic := '0';
-  constant WRITING : std_logic := '1';
+  constant READ  : std_logic := '0';
+  constant WRITE : std_logic := '1';
 
   constant CTI_CLASSIC      : std_logic_vector(2 downto 0) := "000";
   constant CTI_CONST_BURST  : std_logic_vector(2 downto 0) := "001";
@@ -61,5 +69,91 @@ package peripheral_wb_pkg is
   constant BTE_WRAP_4  : std_logic_vector(1 downto 0) := "01";
   constant BTE_WRAP_8  : std_logic_vector(1 downto 0) := "10";
   constant BTE_WRAP_16 : std_logic_vector(1 downto 0) := "11";
+
+  ------------------------------------------------------------------------------
+  -- Functions
+  ------------------------------------------------------------------------------
+
+  function get_cycle_type (cti : std_logic_vector(2 downto 0)) return std_logic;
+  function wb_is_last (cti : std_logic_vector(2 downto 0)) return std_logic;
+  function wb_next_adr (
+    adr_i : std_logic_vector(31 downto 0);
+    cti_i : std_logic_vector(2 downto 0);
+    bte_i : std_logic_vector(1 downto 0);
+    dw    : integer
+    ) return std_logic_vector;
+
+end peripheral_wb_pkg;
+
+package body peripheral_wb_pkg is
+
+  function get_cycle_type (
+    cti : std_logic_vector(2 downto 0)
+    ) return std_logic is
+  begin
+    if (cti = CTI_CLASSIC) then
+      return CLASSIC_CYCLE;
+    else
+      return BURST_CYCLE;
+    end if;
+  end get_cycle_type;
+
+  function wb_is_last (
+    cti : std_logic_vector(2 downto 0)
+    ) return std_logic is
+  begin
+    case cti is
+      when CTI_CLASSIC =>
+        return '1';
+      when CTI_CONST_BURST =>
+        return '0';
+      when CTI_INC_BURST =>
+        return '0';
+      when CTI_END_OF_BURST =>
+        return '1';
+      when others =>
+        report "Illegal Wishbone B3 cycle type" severity warning;
+        return 'X';
+    end case;
+  end wb_is_last;
+
+  function wb_next_adr (
+    adr_i : std_logic_vector(31 downto 0);
+    cti_i : std_logic_vector(2 downto 0);
+    bte_i : std_logic_vector(1 downto 0);
+    dw    : integer
+    ) return std_logic_vector is
+    variable adr   : unsigned(31 downto 0);
+    variable shift : integer;
+  begin
+    if (dw = 64) then
+      shift := 3;
+    elsif (dw = 32) then
+      shift := 2;
+    elsif (dw = 16) then
+      shift := 1;
+    else
+      shift := 0;
+    end if;
+
+    adr := shift_right(unsigned(adr_i), shift);
+
+    if (cti_i = CTI_INC_BURST) then
+      case bte_i is
+        when BTE_LINEAR =>
+          adr := adr + 1;
+        when BTE_WRAP_4 =>
+          adr := adr(31 downto 2) & (adr(1 downto 0) + 1);
+        when BTE_WRAP_8 =>
+          adr := adr(31 downto 3) & (adr(2 downto 0) + 1);
+        when BTE_WRAP_16 =>
+          adr := adr(31 downto 4) & (adr(3 downto 0) + 1);
+        when others =>
+          null;
+      end case;
+    end if;
+
+    return std_logic_vector(shift_left(adr, shift));
+  end wb_next_adr;
 
 end peripheral_wb_pkg;

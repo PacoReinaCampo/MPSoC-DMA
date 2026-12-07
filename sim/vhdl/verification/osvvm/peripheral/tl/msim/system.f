@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -42,10 +42,20 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../verification/osvvm/application/peripheral/tl/peripheral_osvvm_design.vhd
-../../../../../../../verification/osvvm/application/peripheral/tl/peripheral_osvvm_design_pkg.vhd
-
-../../../../../../../verification/osvvm/library/peripheral/tl/peripheral_osvvm_model.vhd
-../../../../../../../verification/osvvm/library/peripheral/tl/peripheral_osvvm_model_pkg.vhd
-
-../../../../../../../verification/osvvm/library/peripheral/tl/peripheral_osvvm_testbench.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/peripheral_dma_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_arbiter_rr.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_packet_buffer.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_request_table.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_interface_tl.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_initiator_req_tl.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_initiator_nocres_tl.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_initiator_tl.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_target_tl.vhd
+../../../../../../../rtl/vhdl/code/peripheral/tl/peripheral_dma_top_tl.vhd
+../../../../../../../verification/osvvm/application/peripheral/tl/peripheral_dma_dut.vhd
+../../../../../../../verification/osvvm/application/peripheral/tl/peripheral_design.vhd
+../../../../../../../verification/osvvm/library/peripheral/tl/peripheral_model.vhd
+../../../../../../../verification/osvvm/library/peripheral/tl/peripheral_testbench.vhd

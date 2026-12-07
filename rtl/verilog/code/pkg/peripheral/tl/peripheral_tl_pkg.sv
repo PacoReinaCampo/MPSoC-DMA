@@ -11,7 +11,7 @@
 //                                                                            //
 //              Package                                                       //
 //              Bus Functional Model                                          //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              TileLink UL Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -38,53 +38,42 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-package peripheral_biu_pkg;
+package peripheral_tl_pkg;
 
-  localparam HADDR_SIZE = 64;
-  localparam HDATA_SIZE = 64;
+  localparam TL_AW    = 32;
+  localparam TL_DW    = 32;
+  localparam TL_SRCW  = 8;
+  localparam TL_SINKW = 1;
+  localparam TL_DBW   = 4;
+  localparam TL_SZW   = 2;
 
-  // HTRANS
-  localparam HTRANS_IDLE = 2'b00;
-  localparam HTRANS_BUSY = 2'b01;
-  localparam HTRANS_NONSEQ = 2'b10;
-  localparam HTRANS_SEQ = 2'b11;
+  localparam TL_ADDR_WIDTH   = 32;
+  localparam TL_DATA_WIDTH   = 32;
+  localparam TL_MASK_WIDTH   = TL_DATA_WIDTH / 8;
+  localparam TL_SIZE_WIDTH   = 2;
+  localparam TL_SOURCE_WIDTH = 4;
 
-  // HSIZE
-  localparam HSIZE_B8 = 3'b000;
-  localparam HSIZE_B16 = 3'b001;
-  localparam HSIZE_B32 = 3'b010;
-  localparam HSIZE_B64 = 3'b011;
-  localparam HSIZE_B128 = 3'b100;  // 4-word line
-  localparam HSIZE_B256 = 3'b101;  // 8-word line
-  localparam HSIZE_B512 = 3'b110;
-  localparam HSIZE_B1024 = 3'b111;
-  localparam HSIZE_BYTE = HSIZE_B8;
-  localparam HSIZE_HWORD = HSIZE_B16;
-  localparam HSIZE_WORD = HSIZE_B32;
-  localparam HSIZE_DWORD = HSIZE_B64;
+  // Channel A Opcodes
+  localparam [2:0] TL_A_PUT_FULL_DATA    = 3'd0;
+  localparam [2:0] TL_A_PUT_PARTIAL_DATA = 3'd1;
+  localparam [2:0] TL_A_ARITHMETIC_DATA  = 3'd2;
+  localparam [2:0] TL_A_LOGICAL_DATA     = 3'd3;
+  localparam [2:0] TL_A_GET              = 3'd4;
+  localparam [2:0] TL_A_INTENT           = 3'd5;
+  localparam [2:0] TL_A_ACQUIRE_BLOCK    = 3'd6;
+  localparam [2:0] TL_A_ACQUIRE_PERM     = 3'd7;
 
-  // HBURST
-  localparam HBURST_SINGLE = 3'b000;
-  localparam HBURST_INCR = 3'b001;
-  localparam HBURST_WRAP4 = 3'b010;
-  localparam HBURST_INCR4 = 3'b011;
-  localparam HBURST_WRAP8 = 3'b100;
-  localparam HBURST_INCR8 = 3'b101;
-  localparam HBURST_WRAP16 = 3'b110;
-  localparam HBURST_INCR16 = 3'b111;
+  // Channel D Opcodes
+  localparam [2:0] TL_D_ACCESS_ACK      = 3'd0;
+  localparam [2:0] TL_D_ACCESS_ACK_DATA = 3'd1;
+  localparam [2:0] TL_D_HINT_ACK        = 3'd2;
+  localparam [2:0] TL_D_GRANT           = 3'd4;
+  localparam [2:0] TL_D_GRANT_DATA      = 3'd5;
+  localparam [2:0] TL_D_RELEASE_ACK     = 3'd6;
 
-  // HPROT
-  localparam HPROT_OPCODE = 4'b0000;
-  localparam HPROT_DATA = 4'b0001;
-  localparam HPROT_USER = 4'b0000;
-  localparam HPROT_PRIVILEGED = 4'b0010;
-  localparam HPROT_NON_BUFFERABLE = 4'b0000;
-  localparam HPROT_BUFFERABLE = 4'b0100;
-  localparam HPROT_NON_CACHEABLE = 4'b0000;
-  localparam HPROT_CACHEABLE = 4'b1000;
-
-  // HRESP
-  localparam HRESP_OKAY = 1'b0;
-  localparam HRESP_ERROR = 1'b1;
+  // Transfer Size (2^size bytes)
+  localparam [1:0] TL_SIZE_BYTE  = 2'd0;
+  localparam [1:0] TL_SIZE_HWORD = 2'd1;
+  localparam [1:0] TL_SIZE_WORD  = 2'd2;
 
 endpackage

@@ -49,8 +49,8 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_interface_wb is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
     TABLE_ENTRIES_PTRWIDTH : integer := 2;
     TILEID                 : integer := 0
@@ -107,7 +107,7 @@ begin
   processing_0 : process (done, wb_if_addr_i)
   begin
     if (wb_if_addr_i(4 downto 0) = "10100") then
-      wb_if_dat_o <= ((DATA_WIDTH-1 downto 0 => '0') & done(to_integer(unsigned(wb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5)))));
+      wb_if_dat_o <= ((DATA_WIDTH-1 downto 1 => '0') & done(to_integer(unsigned(wb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5)))));
     end if;
   end process;
 

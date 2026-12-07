@@ -67,10 +67,10 @@ module peripheral_dma_initiator_nocres_bb #(
 
   // BackBone interface for L2R data fetch
   output     [ADDR_WIDTH-1:0] bb_addr_o,
-  output     [ADDR_WIDTH-1:0] bb_din_o,
+  output     [DATA_WIDTH-1:0] bb_din_o,
   output reg                  bb_en_o,
   output reg                  bb_we_o,
-  input      [ADDR_WIDTH-1:0] bb_dout_i,
+  input      [DATA_WIDTH-1:0] bb_dout_i,
 
   output reg [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output reg                              ctrl_done_en
@@ -176,11 +176,19 @@ module peripheral_dma_initiator_nocres_bb #(
         nxt_state        = STATE_DATA;
       end
       STATE_DATA: begin
-        bb_en_o   = 1'b1;
-        bb_we_o   = 1'b1;
-
-        buf_ready = 1'b0;
-        nxt_state = STATE_DATA;
+        bb_en_o          = 1'b1;
+        bb_we_o          = 1'b1;
+        nxt_resp_address = resp_address + 4;
+        buf_ready        = 1'b1;
+        if (buf_last_flit) begin
+          nxt_state = STATE_IDLE;
+          if (last_packet_of_response) begin
+            ctrl_done_en  = 1'b1;
+            ctrl_done_pos = resp_id;
+          end
+        end else begin
+          nxt_state = STATE_DATA;
+        end
       end
       default: begin
         nxt_state = STATE_IDLE;

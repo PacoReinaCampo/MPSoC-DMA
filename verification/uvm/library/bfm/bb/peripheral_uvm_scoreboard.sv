@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Scoreboard Class                                      //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,48 +39,61 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_scoreboard extends uvm_scoreboard;
-  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) item_collect_export;
-
-  // Sequence Item method instantiation
-  peripheral_uvm_sequence_item item_q [$];
-
-  // Utility declaration
   `uvm_component_utils(peripheral_uvm_scoreboard)
+  uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_scoreboard) item_collect_export;
+  logic [15:0] golden [0:3];
+  int compare_cnt;
+  int errors;
+  int expected_cnt;
 
-  // Constructor
   function new(string name = "scoreboard", uvm_component parent = null);
     super.new(name, parent);
     item_collect_export = new("item_collect_export", this);
+    compare_cnt  = 0;
+    errors       = 0;
+    expected_cnt = 17;
+    for (int i = 0; i < 4; i++) golden[i] = '0;
   endfunction
 
-  // Build phase
-  function void build_phase(uvm_phase phase);
-    super.build_phase(phase);
-  endfunction
-
-  function void write(peripheral_uvm_sequence_item req);
-    item_q.push_back(req);
-  endfunction
-
-  // Run phase
-  task run_phase(uvm_phase phase);
-    // Sequence Item method instantiation
-    peripheral_uvm_sequence_item scoreboard_item;
-
-    forever begin
-      wait (item_q.size > 0);
-
-      if (item_q.size > 0) begin
-        scoreboard_item = item_q.pop_front();
-        $display("----------------------------------------------------------------------------------------------------------");
-        if (scoreboard_item.dout !== scoreboard_item.din) begin
-          `uvm_error(get_name, $sformatf("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.dout, scoreboard_item.din));
+  function void write(peripheral_uvm_sequence_item tr);
+      begin
+        string msg;
+        bit selected;
+        logic [1:0] idx;
+        selected = (tr.addr[BB_ADDR_WIDTH-1:2] == BB_BASE_ADDR[14:3]);
+        idx      = tr.addr[1:0];
+        if (tr.is_write) begin
+          if (tr.rdata !== 16'h0000) begin
+            msg = $sformatf("BB write at %h drove non-zero per_dout=%h", tr.addr, tr.rdata);
+            errors++;
+            `uvm_error("SCOREBOARD", msg);
+          end
+          if (selected) begin
+            if (tr.strb[0]) golden[idx][ 7:0] = tr.wdata[ 7:0];
+            if (tr.strb[1]) golden[idx][15:8] = tr.wdata[15:8];
+          end
         end else begin
-          `uvm_info(get_type_name, $sformatf("Matched: Read = 0x%04x; Expected = 0x%04x", scoreboard_item.dout, scoreboard_item.din), UVM_LOW);
+          logic [15:0] exp_val;
+          exp_val = selected ? golden[idx] : 16'h0000;
+          if (tr.rdata !== exp_val) begin
+            msg = $sformatf("BB read mismatch at %h: got %h expected %h", tr.addr, tr.rdata, exp_val);
+            errors++;
+            `uvm_error("SCOREBOARD", msg);
+          end
         end
-        $display("----------------------------------------------------------------------------------------------------------");
+        compare_cnt++;
       end
-    end
-  endtask
+  endfunction
 
+  function void check_phase(uvm_phase phase);
+    super.check_phase(phase);
+    if (errors != 0 || compare_cnt != expected_cnt)
+      `uvm_fatal(get_type_name(), $sformatf("UVM BB check failed: compared=%0d expected=%0d errors=%0d",
+                                            compare_cnt, expected_cnt, errors))
+  endfunction
+
+  function void report_phase(uvm_phase phase);
+    super.report_phase(phase);
+    $display("Peripheral uvm BB template PASS (%0d transactions)", compare_cnt);
+  endfunction
 endclass

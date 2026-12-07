@@ -51,10 +51,10 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_top_wb is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16;
     GENERATE_INTERRUPT     : integer := 1
@@ -149,7 +149,7 @@ architecture rtl of peripheral_dma_top_wb is
   component peripheral_dma_request_table
     generic (
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       GENERATE_INTERRUPT     : integer := 1
       );
     port (
@@ -188,7 +188,7 @@ architecture rtl of peripheral_dma_top_wb is
       ADDR_WIDTH             : integer := 32;
       DATA_WIDTH             : integer := 32;
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
       );
@@ -244,7 +244,7 @@ architecture rtl of peripheral_dma_top_wb is
     generic (
       ADDR_WIDTH  : integer := 32;
       DATA_WIDTH  : integer := 32;
-      FLIT_WIDTH  : integer := FLIT_WIDTH;
+      FLIT_WIDTH  : integer := 34;
       STATE_WIDTH : integer := 4;
 
       STATE_IDLE         : std_logic_vector(3 downto 0) := "0000";
@@ -258,7 +258,7 @@ architecture rtl of peripheral_dma_top_wb is
       STATE_R2L_DATA     : std_logic_vector(3 downto 0) := "1000";
 
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
       );
@@ -371,7 +371,11 @@ begin
 
   wb_interface : peripheral_dma_interface_wb
     generic map (
-      TILEID => TILEID
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID
       )
     port map (
       -- Outputs
@@ -398,7 +402,9 @@ begin
 
   request_table : peripheral_dma_request_table
     generic map (
-      GENERATE_INTERRUPT => GENERATE_INTERRUPT
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      GENERATE_INTERRUPT     => GENERATE_INTERRUPT
       )
     port map (
       -- Outputs
@@ -424,7 +430,12 @@ begin
 
   wb_initiator : peripheral_dma_initiator_wb
     generic map (
-      TILEID => TILEID
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs
@@ -466,8 +477,12 @@ begin
 
   wb_target : peripheral_dma_target_wb
     generic map (
-      TILEID          => TILEID,
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs
@@ -507,7 +522,7 @@ begin
                    (to_stdlogic(wb_arb = wb_arb_resp) and wb_res_cyc_o) or
                    (to_stdlogic(wb_arb = wb_arb_target) and wb_target_cyc_o);
 
-  processing_1 : process (wb_arb_active)
+  processing_1 : process (wb_arb_active, wb_arb, wb_target_cyc_o, wb_res_cyc_o, wb_req_cyc_o)
   begin
     if (wb_arb_active = '1') then
       nxt_wb_arb <= wb_arb;
@@ -524,7 +539,7 @@ begin
 
   wb_cab_o <= '0';
 
-  processing_2 : process (wb_arb)
+  processing_2 : process (wb_arb, wb_ack_i, wb_dat_i, wb_target_adr_o, wb_target_dat_o, wb_target_cyc_o, wb_target_stb_o, wb_target_sel_o, wb_target_we_o, wb_target_bte_o, wb_target_cti_o, wb_res_adr_o, wb_res_dat_o, wb_res_cyc_o, wb_res_stb_o, wb_res_sel_o, wb_res_we_o, wb_res_bte_o, wb_res_cti_o, wb_req_adr_o, wb_req_dat_o, wb_req_cyc_o, wb_req_stb_o, wb_req_sel_o, wb_req_we_o, wb_req_bte_o, wb_req_cti_o)
   begin
     if (wb_arb = wb_arb_target) then
       wb_adr_o        <= wb_target_adr_o;

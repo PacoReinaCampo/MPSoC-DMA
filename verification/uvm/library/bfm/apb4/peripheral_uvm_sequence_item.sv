@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              UVM BFM Sequence Item Class                                   //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,42 +39,26 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_uvm_sequence_item extends uvm_sequence_item;
+  rand bit [31:0] addr;
+  rand bit [31:0] wdata;
+  rand bit [3:0] strb;
+  bit                 is_write;
+  bit      [31:0] rdata;
+  bit                 err;
 
-  bit                       presetn;
-
-  rand bit [PADDR_SIZE-1:0] paddr;
-  bit      [           1:0] pstrb;
-  bit                       pwrite;
-  bit                       pready;
-  bit                       psel;
-  rand bit [PDATA_SIZE-1:0] pwdata;
-  bit      [PDATA_SIZE-1:0] prdata;
-  bit                       penable;
-  bit                       pslverr;
-
-  // Constructor
   function new(string name = "peripheral_uvm_sequence_item");
     super.new(name);
   endfunction
 
-  // Utility and Field declarations
   `uvm_object_utils_begin(peripheral_uvm_sequence_item)
-
-  `uvm_field_int(presetn, UVM_ALL_ON)
-
-  `uvm_field_int(paddr, UVM_ALL_ON)
-  `uvm_field_int(pstrb, UVM_ALL_ON)
-  `uvm_field_int(pwrite, UVM_ALL_ON)
-  `uvm_field_int(pready, UVM_ALL_ON)
-  `uvm_field_int(psel, UVM_ALL_ON)
-  `uvm_field_int(pwdata, UVM_ALL_ON)
-  `uvm_field_int(prdata, UVM_ALL_ON)
-  `uvm_field_int(penable, UVM_ALL_ON)
-  `uvm_field_int(pslverr, UVM_ALL_ON)
-
+    `uvm_field_int(addr,     UVM_ALL_ON)
+    `uvm_field_int(wdata,    UVM_ALL_ON)
+    `uvm_field_int(strb,     UVM_ALL_ON)
+    `uvm_field_int(is_write, UVM_ALL_ON)
+    `uvm_field_int(rdata,    UVM_ALL_ON)
+    `uvm_field_int(err,      UVM_ALL_ON)
   `uvm_object_utils_end
 
-  // Constraints
-  constraint paddr_c {paddr inside {[32'h00000000 : 32'hFFFFFFFF]};}
-  constraint pwdata_c {pwdata inside {[32'h00000000 : 32'hFFFFFFFF]};}
+  constraint addr_c { addr[1:0] == 2'b00; addr inside {[32'h0000_0000:32'h0000_003C]}; }
+  constraint strb_c { strb != '0; }
 endclass

@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              Classes Peripheral Agent                      //
+//              WishBone B4 Bus Interface                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,40 +39,26 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_agent;
-  // Driver method instantiation
+  peripheral_generator generator;
   peripheral_driver    driver;
-
-  // Monitor method instantiation
   peripheral_monitor   monitor;
 
-  // Generator method instantiation
-  peripheral_generator generator;
+  mailbox #(peripheral_transaction) gen2drv;
+  mailbox #(peripheral_transaction) drv2mon;
 
-  mailbox generator_to_driver;
-
-  // Virtual Interface
-  virtual peripheral_design_if vif;
-
-  // Constructor
-  function new(virtual peripheral_design_if vif, mailbox monitor_to_scoreboard);
-    generator_to_driver = new();
-
-    // Create driver method
-    driver = new(generator_to_driver, vif);
-
-    // Create monitor method
-    monitor = new(monitor_to_scoreboard, vif);
-
-    // Create generator method
-    generator = new(generator_to_driver);
+  function new(virtual peripheral_design_if vif, mailbox #(peripheral_transaction) mon2sb);
+    gen2drv   = new();
+    drv2mon   = new();
+    generator = new(gen2drv);
+    driver    = new(gen2drv, drv2mon, vif);
+    monitor   = new(drv2mon, mon2sb);
   endfunction
 
   task run();
     fork
+      generator.run();
       driver.run();
       monitor.run();
-      generator.run();
-    join_any
+    join_none
   endtask
-
 endclass

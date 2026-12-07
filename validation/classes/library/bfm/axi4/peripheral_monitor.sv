@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Monitor Class                                     //
+//              AMBA4 AXI4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,82 +39,53 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_monitor;
-  // Interface instantiation
   virtual peripheral_design_if vif;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard, virtual peripheral_design_if vif);
-    this.vif = vif;
-
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    this.vif = vif;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction obs;
     forever begin
-      // Transaction method instantiation
-      peripheral_transaction monitor_transaction;
-
-      // Create transaction method
-      monitor_transaction = new();
-
-      // Operate in a synchronous manner
       @(posedge vif.aclk);
-
-      // Address Phase
-      monitor_transaction.awid    = vif.awid;
-      monitor_transaction.awadr   = vif.awadr;
-      monitor_transaction.awvalid = vif.awvalid;
-      monitor_transaction.awlen   = vif.awlen;
-      monitor_transaction.awsize  = vif.awsize;
-      monitor_transaction.awburst = vif.awburst;
-      monitor_transaction.awlock  = vif.awlock;
-      monitor_transaction.awcache = vif.awcache;
-      monitor_transaction.awprot  = vif.awprot;
-      @(posedge vif.awready);
-
-      // Data Phase
-      monitor_transaction.awvalid = vif.awvalid;
-      monitor_transaction.awadr   = vif.awadr;
-      monitor_transaction.wid     = vif.wid;
-      monitor_transaction.wvalid  = vif.wvalid;
-      monitor_transaction.wrdata  = vif.wrdata;
-      monitor_transaction.wstrb   = vif.wstrb;
-      monitor_transaction.wlast   = vif.wlast;
-      @(posedge vif.wready);
-
-      // Response Phase
-      monitor_transaction.wid    = vif.wid;
-      monitor_transaction.wvalid = vif.wvalid;
-      monitor_transaction.wrdata = vif.wrdata;
-      monitor_transaction.wstrb  = vif.wstrb;
-      monitor_transaction.wlast  = vif.wlast;
-
-      // Address Phase
-      monitor_transaction.arid    = vif.arid;
-      monitor_transaction.araddr  = vif.awadr;
-      monitor_transaction.arvalid = vif.arvalid;
-      monitor_transaction.arlen   = vif.arlen;
-      monitor_transaction.arsize  = vif.arsize;
-      monitor_transaction.arlock  = vif.arlock;
-      monitor_transaction.arcache = vif.arcache;
-      monitor_transaction.arprot  = vif.arprot;
-      monitor_transaction.rready  = vif.rready;
-      @(posedge vif.arready);
-
-      // Data Phase
-      monitor_transaction.arvalid = vif.arvalid;
-      monitor_transaction.rready  = vif.rready;
-      @(posedge vif.rvalid);
-
-      monitor_transaction.rready = vif.rready;
-      monitor_transaction.rdata  = vif.rdata;
-      @(negedge vif.rvalid);
-
-      monitor_transaction.araddr = vif.araddr;
-
-      monitor_to_scoreboard.put(monitor_transaction);
+      if (vif.aresetn) begin
+        if (vif.awvalid && vif.awready) begin
+          logic [31:0] cap_addr;
+          logic [31:0] cap_wdata;
+          logic [ 3:0] cap_wstrb;
+          cap_addr = vif.awaddr;
+          @(posedge vif.aclk);
+          while (!(vif.wvalid && vif.wready)) @(posedge vif.aclk);
+          cap_wdata = vif.wdata;
+          cap_wstrb = vif.wstrb;
+          @(posedge vif.aclk);
+          while (!(vif.bvalid && vif.bready)) @(posedge vif.aclk);
+          obs = new();
+          obs.addr     = cap_addr;
+          obs.is_write = 1'b1;
+          obs.strb     = cap_wstrb;
+          obs.wdata    = cap_wdata;
+          obs.rdata    = 32'h0;
+          obs.err      = (vif.bresp != AXI_RESPONSE_OKAY);
+          monitor_to_scoreboard.put(obs);
+        end else if (vif.arvalid && vif.arready) begin
+          logic [31:0] cap_addr;
+          cap_addr = vif.araddr;
+          @(posedge vif.aclk);
+          while (!(vif.rvalid && vif.rready)) @(posedge vif.aclk);
+          obs = new();
+          obs.addr     = cap_addr;
+          obs.is_write = 1'b0;
+          obs.strb     = 4'b1111;
+          obs.wdata    = 32'h0;
+          obs.rdata    = vif.rdata;
+          obs.err      = (vif.rresp != AXI_RESPONSE_OKAY);
+          monitor_to_scoreboard.put(obs);
+        end
+      end
     end
   endtask
 endclass

@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              WishBone Bus Interface                                        --
+--              BackBone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -38,7 +38,7 @@
 --------------------------------------------------------------------------------
 -- Author(s):
 --   Michael Tempelmeier <michael.tempelmeier@tum.de>
---   Stefan Wallentowitz <stefan.wallentowitz@tum.de>
+--   Stefan Wallentowitz <stefan@wallentowitz.de>
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
@@ -51,10 +51,10 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_top_bb is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16;
     GENERATE_INTERRUPT     : integer := 1
@@ -79,27 +79,17 @@ entity peripheral_dma_top_bb is
     noc_out_res_valid : out std_logic;
     noc_out_res_ready : in  std_logic;
 
-    wb_if_addr_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    wb_if_dat_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_if_cyc_i  : in  std_logic;
-    wb_if_stb_i  : in  std_logic;
-    wb_if_we_i   : in  std_logic;
-    wb_if_dat_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_if_ack_o  : out std_logic;
-    wb_if_err_o  : out std_logic;
-    wb_if_rty_o  : out std_logic;
+    bb_if_addr_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+    bb_if_din_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    bb_if_en_i   : in  std_logic;
+    bb_if_we_i   : in  std_logic;
+    bb_if_dout_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
 
-    wb_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    wb_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_cyc_o : out std_logic;
-    wb_stb_o : out std_logic;
-    wb_sel_o : out std_logic_vector(3 downto 0);
-    wb_we_o  : out std_logic;
-    wb_cab_o : out std_logic;
-    wb_cti_o : out std_logic_vector(2 downto 0);
-    wb_bte_o : out std_logic_vector(1 downto 0);
-    wb_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_ack_i : in  std_logic;
+    bb_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    bb_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    bb_en_o   : out std_logic;
+    bb_we_o   : out std_logic;
+    bb_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
 
     irq : out std_logic_vector(TABLE_ENTRIES-1 downto 0)
     );
@@ -123,13 +113,11 @@ architecture rtl of peripheral_dma_top_bb is
       clk : in std_logic;
       rst : in std_logic;
 
-      wb_if_addr_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_if_dat_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_if_cyc_i  : in  std_logic;
-      wb_if_stb_i  : in  std_logic;
-      wb_if_we_i   : in  std_logic;
-      wb_if_dat_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_if_ack_o  : out std_logic;
+      bb_if_addr_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
+      bb_if_din_i  : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+      bb_if_en_i   : in  std_logic;
+      bb_if_we_i   : in  std_logic;
+      bb_if_dout_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
 
       if_write_req    : out std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);
       if_write_pos    : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
@@ -149,7 +137,7 @@ architecture rtl of peripheral_dma_top_bb is
   component peripheral_dma_request_table
     generic (
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       GENERATE_INTERRUPT     : integer := 1
       );
     port (
@@ -188,7 +176,7 @@ architecture rtl of peripheral_dma_top_bb is
       ADDR_WIDTH             : integer := 32;
       DATA_WIDTH             : integer := 32;
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
       );
@@ -214,29 +202,19 @@ architecture rtl of peripheral_dma_top_bb is
       noc_in_valid : in  std_logic;
       noc_in_ready : out std_logic;
 
-      -- Wishbone interface for L2R data fetch
-      wb_req_ack_i : in  std_logic;
-      wb_req_cyc_o : out std_logic;
-      wb_req_stb_o : out std_logic;
-      wb_req_we_o  : out std_logic;
-      wb_req_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_req_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_req_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_req_cti_o : out std_logic_vector(2 downto 0);
-      wb_req_bte_o : out std_logic_vector(1 downto 0);
-      wb_req_sel_o : out std_logic_vector(3 downto 0);
+      -- BackBone interface for L2R data fetch
+      bb_req_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      bb_req_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      bb_req_en_o   : out std_logic;
+      bb_req_we_o   : out std_logic;
+      bb_req_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
 
-      -- Wishbone interface for L2R data fetch
-      wb_res_ack_i : in  std_logic;
-      wb_res_cyc_o : out std_logic;
-      wb_res_stb_o : out std_logic;
-      wb_res_we_o  : out std_logic;
-      wb_res_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_res_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_res_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_res_cti_o : out std_logic_vector(2 downto 0);
-      wb_res_bte_o : out std_logic_vector(1 downto 0);
-      wb_res_sel_o : out std_logic_vector(3 downto 0)
+      -- BackBone interface for L2R data fetch
+      bb_res_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      bb_res_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      bb_res_en_o   : out std_logic;
+      bb_res_we_o   : out std_logic;
+      bb_res_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0)
       );
   end component;
 
@@ -244,7 +222,7 @@ architecture rtl of peripheral_dma_top_bb is
     generic (
       ADDR_WIDTH  : integer := 32;
       DATA_WIDTH  : integer := 32;
-      FLIT_WIDTH  : integer := FLIT_WIDTH;
+      FLIT_WIDTH  : integer := 34;
       STATE_WIDTH : integer := 4;
 
       STATE_IDLE         : std_logic_vector(3 downto 0) := "0000";
@@ -258,7 +236,7 @@ architecture rtl of peripheral_dma_top_bb is
       STATE_R2L_DATA     : std_logic_vector(3 downto 0) := "1000";
 
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
       );
@@ -275,108 +253,88 @@ architecture rtl of peripheral_dma_top_bb is
       noc_in_valid : in  std_logic;
       noc_in_ready : out std_logic;
 
-      -- Wishbone interface for L2R data store
-      wb_ack_i : in  std_logic;
-      wb_cyc_o : out std_logic;
-      wb_stb_o : out std_logic;
-      wb_we_o  : out std_logic;
-      wb_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_sel_o : out std_logic_vector(3 downto 0);
-      wb_cti_o : out std_logic_vector(2 downto 0);
-      wb_bte_o : out std_logic_vector(1 downto 0)
+      -- BackBone interface for L2R data store
+      bb_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      bb_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      bb_en_o   : out std_logic;
+      bb_we_o   : out std_logic;
+      bb_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0)
       );
   end component;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
-  constant wb_arb_req    : std_logic_vector(1 downto 0) := "00";
-  constant wb_arb_resp   : std_logic_vector(1 downto 0) := "01";
-  constant wb_arb_target : std_logic_vector(1 downto 0) := "10";
+  constant bb_arb_req    : std_logic_vector(1 downto 0) := "00";
+  constant bb_arb_resp   : std_logic_vector(1 downto 0) := "01";
+  constant bb_arb_target : std_logic_vector(1 downto 0) := "10";
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal wb_req_adr_o : std_logic_vector(ADDR_WIDTH-1 downto 0);
-  signal wb_req_dat_o : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal wb_req_cyc_o : std_logic;
-  signal wb_req_stb_o : std_logic;
-  signal wb_req_we_o  : std_logic;
-  signal wb_req_sel_o : std_logic_vector(3 downto 0);
-  signal wb_req_cti_o : std_logic_vector(2 downto 0);
-  signal wb_req_bte_o : std_logic_vector(1 downto 0);
-  signal wb_req_dat_i : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal wb_req_ack_i : std_logic;
+  signal bb_req_addr_o : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal bb_req_din_o  : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal bb_req_en_o   : std_logic;
+  signal bb_req_we_o   : std_logic;
+  signal bb_req_dout_i : std_logic_vector(DATA_WIDTH-1 downto 0);
 
-  signal wb_res_adr_o : std_logic_vector(ADDR_WIDTH-1 downto 0);
-  signal wb_res_dat_o : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal wb_res_cyc_o : std_logic;
-  signal wb_res_stb_o : std_logic;
-  signal wb_res_we_o  : std_logic;
-  signal wb_res_sel_o : std_logic_vector(3 downto 0);
-  signal wb_res_cti_o : std_logic_vector(2 downto 0);
-  signal wb_res_bte_o : std_logic_vector(1 downto 0);
-  signal wb_res_dat_i : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal wb_res_ack_i : std_logic;
+  signal bb_res_addr_o : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal bb_res_din_o  : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal bb_res_en_o   : std_logic;
+  signal bb_res_we_o   : std_logic;
+  signal bb_res_dout_i : std_logic_vector(DATA_WIDTH-1 downto 0);
 
-  signal wb_target_adr_o : std_logic_vector(ADDR_WIDTH-1 downto 0);
-  signal wb_target_dat_o : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal wb_target_cyc_o : std_logic;
-  signal wb_target_stb_o : std_logic;
-  signal wb_target_we_o  : std_logic;
-  signal wb_target_cti_o : std_logic_vector(2 downto 0);
-  signal wb_target_bte_o : std_logic_vector(1 downto 0);
-  signal wb_target_dat_i : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal wb_target_ack_i : std_logic;
+  signal bb_target_addr_o : std_logic_vector(ADDR_WIDTH-1 downto 0);
+  signal bb_target_din_o  : std_logic_vector(DATA_WIDTH-1 downto 0);
+  signal bb_target_en_o   : std_logic;
+  signal bb_target_we_o   : std_logic;
+  signal bb_target_dout_i : std_logic_vector(DATA_WIDTH-1 downto 0);
 
   -- Beginning of automatic wires (for undeclared instantiated-module outputs)
-  signal ctrl_done_en    : std_logic;   -- From ctrl_initiator
-  signal ctrl_done_pos   : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From ctrl_initiator
-  signal ctrl_read_pos   : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From ctrl_initiator
+  signal ctrl_done_en    : std_logic;   -- From initiator
+  signal ctrl_done_pos   : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From initiator
+  signal ctrl_read_pos   : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From initiator
   signal ctrl_read_req   : std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);  -- From request_table
   signal done            : std_logic_vector(TABLE_ENTRIES-1 downto 0);  -- From request_table
-  signal if_valid_en     : std_logic;   -- From wb interface
-  signal if_valid_pos    : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From wb interface
-  signal if_valid_set    : std_logic;   -- From wb interface
-  signal if_validrd_en   : std_logic;   -- From wb interface
-  signal if_write_en     : std_logic;   -- From wb interface
-  signal if_write_pos    : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From wb interface
-  signal if_write_req    : std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);  -- From wb interface
-  signal if_write_select : std_logic_vector(DMA_REQMASK_WIDTH-1 downto 0);  -- From wb interface
+  signal if_valid_en     : std_logic;   -- From bb interface
+  signal if_valid_pos    : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From bb interface
+  signal if_valid_set    : std_logic;   -- From bb interface
+  signal if_validrd_en   : std_logic;   -- From bb interface
+  signal if_write_en     : std_logic;   -- From bb interface
+  signal if_write_pos    : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);  -- From bb interface
+  signal if_write_req    : std_logic_vector(DMA_REQUEST_WIDTH-1 downto 0);  -- From bb interface
+  signal if_write_select : std_logic_vector(DMA_REQMASK_WIDTH-1 downto 0);  -- From bb interface
   signal valid           : std_logic_vector(TABLE_ENTRIES-1 downto 0);  -- From request_table
-  signal wb_target_sel_o : std_logic_vector(3 downto 0);  -- From target
   -- End of automatics
 
   signal ctrl_out_read_pos : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
   signal ctrl_in_read_pos  : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
   signal ctrl_write_pos    : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
 
-  signal wb_arb     : std_logic_vector(1 downto 0);
+  signal bb_arb     : std_logic_vector(1 downto 0);
   signal nxt_bb_arb : std_logic_vector(1 downto 0);
 
-  signal wb_arb_active : std_logic;
+  signal bb_arb_active : std_logic;
 
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  wb_if_err_o <= '0';
-  wb_if_rty_o <= '0';
-
   ctrl_out_read_pos <= (others => '0');
   ctrl_in_read_pos  <= (others => '0');
   ctrl_write_pos    <= (others => '0');
 
-  wb_interface : peripheral_dma_interface_bb
+  bb_interface : peripheral_dma_interface_bb
     generic map (
-      TILEID => TILEID
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID
       )
     port map (
       -- Outputs
-      wb_if_dat_o     => wb_if_dat_o(DATA_WIDTH-1 downto 0),
-      wb_if_ack_o     => wb_if_ack_o,
+      bb_if_dout_o    => bb_if_dout_o(DATA_WIDTH-1 downto 0),
       if_write_req    => if_write_req(DMA_REQUEST_WIDTH-1 downto 0),
       if_write_pos    => if_write_pos(TABLE_ENTRIES_PTRWIDTH-1 downto 0),
       if_write_select => if_write_select(DMA_REQMASK_WIDTH-1 downto 0),
@@ -388,17 +346,18 @@ begin
       -- Inputs
       clk             => clk,
       rst             => rst,
-      wb_if_addr_i    => wb_if_addr_i(ADDR_WIDTH-1 downto 0),
-      wb_if_dat_i     => wb_if_dat_i(DATA_WIDTH-1 downto 0),
-      wb_if_cyc_i     => wb_if_cyc_i,
-      wb_if_stb_i     => wb_if_stb_i,
-      wb_if_we_i      => wb_if_we_i,
+      bb_if_addr_i    => bb_if_addr_i(ADDR_WIDTH-1 downto 0),
+      bb_if_din_i     => bb_if_din_i(DATA_WIDTH-1 downto 0),
+      bb_if_en_i      => bb_if_en_i,
+      bb_if_we_i      => bb_if_we_i,
       done            => done(TABLE_ENTRIES-1 downto 0)
       );
 
   request_table : peripheral_dma_request_table
     generic map (
-      GENERATE_INTERRUPT => GENERATE_INTERRUPT
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      GENERATE_INTERRUPT     => GENERATE_INTERRUPT
       )
     port map (
       -- Outputs
@@ -422,9 +381,14 @@ begin
       ctrl_done_en    => ctrl_done_en
       );
 
-  wb_initiator : peripheral_dma_initiator_bb
+  bb_initiator : peripheral_dma_initiator_bb
     generic map (
-      TILEID => TILEID
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs
@@ -434,22 +398,14 @@ begin
       noc_out_flit  => noc_out_req_flit(FLIT_WIDTH-1 downto 0),
       noc_out_valid => noc_out_req_valid,
       noc_in_ready  => noc_in_res_ready,
-      wb_req_cyc_o  => wb_req_cyc_o,
-      wb_req_stb_o  => wb_req_stb_o,
-      wb_req_we_o   => wb_req_we_o,
-      wb_req_dat_o  => wb_req_dat_o(DATA_WIDTH-1 downto 0),
-      wb_req_adr_o  => wb_req_adr_o(ADDR_WIDTH-1 downto 0),
-      wb_req_cti_o  => wb_req_cti_o(2 downto 0),
-      wb_req_bte_o  => wb_req_bte_o(1 downto 0),
-      wb_req_sel_o  => wb_req_sel_o(3 downto 0),
-      wb_res_cyc_o  => wb_res_cyc_o,
-      wb_res_stb_o  => wb_res_stb_o,
-      wb_res_we_o   => wb_res_we_o,
-      wb_res_dat_o  => wb_res_dat_o(DATA_WIDTH-1 downto 0),
-      wb_res_adr_o  => wb_res_adr_o(ADDR_WIDTH-1 downto 0),
-      wb_res_cti_o  => wb_res_cti_o(2 downto 0),
-      wb_res_bte_o  => wb_res_bte_o(1 downto 0),
-      wb_res_sel_o  => wb_res_sel_o(3 downto 0),
+      bb_req_addr_o => bb_req_addr_o(ADDR_WIDTH-1 downto 0),
+      bb_req_din_o  => bb_req_din_o(DATA_WIDTH-1 downto 0),
+      bb_req_en_o   => bb_req_en_o,
+      bb_req_we_o   => bb_req_we_o,
+      bb_res_addr_o => bb_res_addr_o(ADDR_WIDTH-1 downto 0),
+      bb_res_din_o  => bb_res_din_o(DATA_WIDTH-1 downto 0),
+      bb_res_en_o   => bb_res_en_o,
+      bb_res_we_o   => bb_res_we_o,
       -- Inputs
       clk           => clk,
       rst           => rst,
@@ -458,134 +414,101 @@ begin
       noc_out_ready => noc_out_req_ready,
       noc_in_flit   => noc_in_res_flit(FLIT_WIDTH-1 downto 0),
       noc_in_valid  => noc_in_res_valid,
-      wb_req_ack_i  => wb_req_ack_i,
-      wb_req_dat_i  => wb_req_dat_i(DATA_WIDTH-1 downto 0),
-      wb_res_ack_i  => wb_res_ack_i,
-      wb_res_dat_i  => wb_res_dat_i(DATA_WIDTH-1 downto 0)
+      bb_req_dout_i => bb_req_dout_i(DATA_WIDTH-1 downto 0),
+      bb_res_dout_i => bb_res_dout_i(DATA_WIDTH-1 downto 0)
       );
 
-  wb_target : peripheral_dma_target_bb
+  bb_target : peripheral_dma_target_bb
     generic map (
-      TILEID          => TILEID,
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs
       noc_out_flit  => noc_out_res_flit(FLIT_WIDTH-1 downto 0),
       noc_out_valid => noc_out_res_valid,
       noc_in_ready  => noc_in_req_ready,
-      wb_cyc_o      => wb_target_cyc_o,
-      wb_stb_o      => wb_target_stb_o,
-      wb_we_o       => wb_target_we_o,
-      wb_dat_o      => wb_target_dat_o(DATA_WIDTH-1 downto 0),
-      wb_adr_o      => wb_target_adr_o(ADDR_WIDTH-1 downto 0),
-      wb_sel_o      => wb_target_sel_o(3 downto 0),
-      wb_cti_o      => wb_target_cti_o(2 downto 0),
-      wb_bte_o      => wb_target_bte_o(1 downto 0),
+      bb_addr_o     => bb_target_addr_o(ADDR_WIDTH-1 downto 0),
+      bb_din_o      => bb_target_din_o(DATA_WIDTH-1 downto 0),
+      bb_en_o       => bb_target_en_o,
+      bb_we_o       => bb_target_we_o,
       -- Inputs
       clk           => clk,
       rst           => rst,
       noc_out_ready => noc_out_res_ready,
       noc_in_flit   => noc_in_req_flit(FLIT_WIDTH-1 downto 0),
       noc_in_valid  => noc_in_req_valid,
-      wb_ack_i      => wb_target_ack_i,
-      wb_dat_i      => wb_target_dat_i(DATA_WIDTH-1 downto 0)
+      bb_dout_i     => bb_target_dout_i(DATA_WIDTH-1 downto 0)
       );
 
   processing_0 : process (clk)
   begin
     if (rising_edge(clk)) then
       if (rst = '1') then
-        wb_arb <= wb_arb_target;
+        bb_arb <= bb_arb_target;
       else
-        wb_arb <= nxt_bb_arb;
+        bb_arb <= nxt_bb_arb;
       end if;
     end if;
   end process;
 
-  wb_arb_active <= (to_stdlogic(wb_arb = wb_arb_req) and wb_req_cyc_o) or
-                   (to_stdlogic(wb_arb = wb_arb_resp) and wb_res_cyc_o) or
-                   (to_stdlogic(wb_arb = wb_arb_target) and wb_target_cyc_o);
+  bb_arb_active <= (to_stdlogic(bb_arb = bb_arb_req) and bb_req_en_o) or
+                   (to_stdlogic(bb_arb = bb_arb_resp) and bb_res_en_o) or
+                   (to_stdlogic(bb_arb = bb_arb_target) and bb_target_en_o);
 
-  processing_1 : process (wb_arb_active)
+  processing_1 : process (bb_arb_active, bb_arb, bb_target_en_o, bb_res_en_o, bb_req_en_o)
   begin
-    if (wb_arb_active = '1') then
-      nxt_bb_arb <= wb_arb;
-    elsif (wb_target_cyc_o = '1') then
-      nxt_bb_arb <= wb_arb_target;
-    elsif (wb_res_cyc_o = '1') then
-      nxt_bb_arb <= wb_arb_resp;
-    elsif (wb_req_cyc_o = '1') then
-      nxt_bb_arb <= wb_arb_req;
+    if (bb_arb_active = '1') then
+      nxt_bb_arb <= bb_arb;
+    elsif (bb_target_en_o = '1') then
+      nxt_bb_arb <= bb_arb_target;
+    elsif (bb_res_en_o = '1') then
+      nxt_bb_arb <= bb_arb_resp;
+    elsif (bb_req_en_o = '1') then
+      nxt_bb_arb <= bb_arb_req;
     else
-      nxt_bb_arb <= wb_arb_target;
+      nxt_bb_arb <= bb_arb_target;
     end if;
   end process;
 
-  wb_cab_o <= '0';
-
-  processing_2 : process (wb_arb)
+  processing_2 : process (nxt_bb_arb, bb_dout_i, bb_target_addr_o, bb_target_din_o, bb_target_en_o, bb_target_we_o, bb_res_addr_o, bb_res_din_o, bb_res_en_o, bb_res_we_o, bb_req_addr_o, bb_req_din_o, bb_req_en_o, bb_req_we_o)
   begin
-    if (wb_arb = wb_arb_target) then
-      wb_adr_o        <= wb_target_adr_o;
-      wb_dat_o        <= wb_target_dat_o;
-      wb_cyc_o        <= wb_target_cyc_o;
-      wb_stb_o        <= wb_target_stb_o;
-      wb_sel_o        <= wb_target_sel_o;
-      wb_we_o         <= wb_target_we_o;
-      wb_bte_o        <= wb_target_bte_o;
-      wb_cti_o        <= wb_target_cti_o;
-      wb_target_ack_i <= wb_ack_i;
-      wb_target_dat_i <= wb_dat_i;
-      wb_req_ack_i    <= '0';
-      wb_req_dat_i    <= (others => 'X');
-      wb_res_ack_i    <= '0';
-      wb_res_dat_i    <= (others => 'X');
-    elsif (wb_arb = wb_arb_resp) then
-      wb_adr_o        <= wb_res_adr_o;
-      wb_dat_o        <= wb_res_dat_o;
-      wb_cyc_o        <= wb_res_cyc_o;
-      wb_stb_o        <= wb_res_stb_o;
-      wb_sel_o        <= wb_res_sel_o;
-      wb_we_o         <= wb_res_we_o;
-      wb_bte_o        <= wb_res_bte_o;
-      wb_cti_o        <= wb_res_cti_o;
-      wb_res_ack_i    <= wb_ack_i;
-      wb_res_dat_i    <= wb_dat_i;
-      wb_req_ack_i    <= '0';
-      wb_req_dat_i    <= (others => 'X');
-      wb_target_ack_i <= '0';
-      wb_target_dat_i <= (others => 'X');
-    elsif (wb_arb = wb_arb_req) then
-      wb_adr_o        <= wb_req_adr_o;
-      wb_dat_o        <= wb_req_dat_o;
-      wb_cyc_o        <= wb_req_cyc_o;
-      wb_stb_o        <= wb_req_stb_o;
-      wb_sel_o        <= wb_req_sel_o;
-      wb_we_o         <= wb_req_we_o;
-      wb_bte_o        <= wb_req_bte_o;
-      wb_cti_o        <= wb_req_cti_o;
-      wb_req_ack_i    <= wb_ack_i;
-      wb_req_dat_i    <= wb_dat_i;
-      wb_res_ack_i    <= '0';
-      wb_res_dat_i    <= (others => 'X');
-      wb_target_ack_i <= '0';
-      wb_target_dat_i <= (others => 'X');
+    if (nxt_bb_arb = bb_arb_target) then
+      bb_addr_o        <= bb_target_addr_o;
+      bb_din_o         <= bb_target_din_o;
+      bb_en_o          <= bb_target_en_o;
+      bb_we_o          <= bb_target_we_o;
+      bb_target_dout_i <= bb_dout_i;
+      bb_req_dout_i    <= (others => '0');
+      bb_res_dout_i    <= (others => '0');
+    elsif (nxt_bb_arb = bb_arb_resp) then
+      bb_addr_o        <= bb_res_addr_o;
+      bb_din_o         <= bb_res_din_o;
+      bb_en_o          <= bb_res_en_o;
+      bb_we_o          <= bb_res_we_o;
+      bb_res_dout_i    <= bb_dout_i;
+      bb_req_dout_i    <= (others => '0');
+      bb_target_dout_i <= (others => '0');
+    elsif (nxt_bb_arb = bb_arb_req) then
+      bb_addr_o        <= bb_req_addr_o;
+      bb_din_o         <= bb_req_din_o;
+      bb_en_o          <= bb_req_en_o;
+      bb_we_o          <= bb_req_we_o;
+      bb_req_dout_i    <= bb_dout_i;
+      bb_res_dout_i    <= (others => '0');
+      bb_target_dout_i <= (others => '0');
     else
-      wb_adr_o        <= (others => '0');
-      wb_dat_o        <= (others => '0');
-      wb_cyc_o        <= '0';
-      wb_stb_o        <= '0';
-      wb_sel_o        <= (others => '0');
-      wb_we_o         <= '0';
-      wb_bte_o        <= "00";
-      wb_cti_o        <= "000";
-      wb_req_ack_i    <= '0';
-      wb_req_dat_i    <= (others => 'X');
-      wb_res_ack_i    <= '0';
-      wb_res_dat_i    <= (others => 'X');
-      wb_target_ack_i <= '0';
-      wb_target_dat_i <= (others => 'X');
+      bb_addr_o        <= (others => '0');
+      bb_din_o         <= (others => '0');
+      bb_en_o          <= '0';
+      bb_we_o          <= '0';
+      bb_req_dout_i    <= (others => '0');
+      bb_res_dout_i    <= (others => '0');
+      bb_target_dout_i <= (others => '0');
     end if;
   end process;
 end rtl;

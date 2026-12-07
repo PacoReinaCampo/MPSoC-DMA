@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              Classes Peripheral Generator                  //
+//              TileLink Bus Interface                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -38,25 +39,45 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_generator;
-  int count;
+  mailbox #(peripheral_transaction) generator_to_driver;
 
-  mailbox generator_to_driver;
-
-  // Transaction method instantiation
-  peripheral_transaction transaction;
-
-  // Constructor
-  function new(mailbox generator_to_driver);
+  function new(mailbox #(peripheral_transaction) generator_to_driver);
     this.generator_to_driver = generator_to_driver;
   endfunction
 
-  task run;
-    repeat (count) begin
-      // Create transaction method
-      transaction = new();
+  task automatic push(peripheral_transaction::op_e op, bit [31:0] addr, bit [31:0] data, bit check = 1'b0, bit [31:0] exp = 32'h0);
+    peripheral_transaction tr = new();
+    tr.op         = op;
+    tr.addr       = addr;
+    tr.wdata      = data;
+    tr.check_data = check;
+    tr.expected   = exp;
+    generator_to_driver.put(tr);
+  endtask
 
-      void'(transaction.randomize());
-      generator_to_driver.put(transaction);
-    end
+  task run();
+    // 1. Initialize Tile 0 local RAM
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0100, 32'h1111_0001);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0104, 32'h2222_0002);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0108, 32'h3333_0003);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_010C, 32'h4444_0004);
+    push(peripheral_transaction::OP_READ,  32'h0000_0100, 32'h0, 1'b1, 32'h1111_0001);
+
+    // 2. Program DMA Entry 0 for L2R transfer
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0000, 32'h0000_0000);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0004, 32'h0000_0004);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0008, 32'h0000_0001);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_000C, 32'h0000_0020);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0010, 32'h0000_0000);
+    push(peripheral_transaction::OP_WRITE, 32'h0000_0014, 32'h0000_0001);
+
+    // 3. Poll DMA done
+    push(peripheral_transaction::OP_POLL,  32'h0000_0014, 32'h0, 1'b1, 32'h0000_0001);
+
+    // 4. Verify Tile 1 local RAM
+    push(peripheral_transaction::OP_READ,  32'h0000_0220, 32'h0, 1'b1, 32'h1111_0001);
+    push(peripheral_transaction::OP_READ,  32'h0000_0224, 32'h0, 1'b1, 32'h2222_0002);
+    push(peripheral_transaction::OP_READ,  32'h0000_0228, 32'h0, 1'b1, 32'h3333_0003);
+    push(peripheral_transaction::OP_READ,  32'h0000_022C, 32'h0, 1'b1, 32'h4444_0004);
   endtask
 endclass

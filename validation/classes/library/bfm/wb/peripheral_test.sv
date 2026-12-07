@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Test Module                                       //
+//              WishBone B4 Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,73 +38,30 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`include "peripheral_transaction.sv"
-`include "peripheral_generator.sv"
-`include "peripheral_driver.sv"
-`include "peripheral_monitor.sv"
-`include "peripheral_scoreboard.sv"
-`include "peripheral_agent.sv"
-`include "peripheral_environment.sv"
-
-program peripheral_test (
-  // Interface instantiation
+module peripheral_test (
   peripheral_design_if vif
 );
-
-  // Environment method instantiation
   peripheral_environment environment;
 
   initial begin
-    // Create environment method
     environment = new(vif);
-
     apply_reset();
-
-    environment.agent.generator.count = 5;
-
+    environment.agent.generator.count = 8;
     environment.run();
   end
 
   task apply_reset();
-    // Global Signals
-    vif.aresetn <= 0;  // Active LOW
-
-    // Write Address Channel
-    vif.awid <= 0;     // Address Write ID
-    vif.awadr <= 0;    // Write Address
-    vif.awlen <= 0;    // Burst Length
-    vif.awsize <= 0;   // Burst Size
-    vif.awburst <= 0;  // Burst Type
-    vif.awlock <= 0;   // Lock Type
-    vif.awcache <= 0;  // Cache Type
-    vif.awprot <= 0;   // Protection Type
-    vif.awvalid <= 0;  // Write Address Valid
-
-    // Write Data Channel
-    vif.wid <= 0;     // Write ID
-    vif.wrdata <= 0;  // Write Data
-    vif.wstrb <= 0;   // Write Strobes
-    vif.wlast <= 0;   // Write Last
-    vif.wvalid <= 0;  // Write Valid
-
-    // Write Response CHannel
-    vif.bready <= 0;  // Response Ready
-
-    // Read Address Channel
-    vif.arid <= 0;     // Read Address ID
-    vif.araddr <= 0;   // Read Address
-    vif.arlen <= 0;    // Burst Length
-    vif.arsize <= 0;   // Burst Size
-    vif.arlock <= 0;   // Lock Type
-    vif.arcache <= 0;  // Cache Type
-    vif.arprot <= 0;   // Protection Type
-    vif.arvalid <= 0;  // Read Address Valid
-
-    // Read Data Channel
-    vif.rready <= 0;  // Read Ready
-
-    repeat (5) @(posedge vif.aclk);
-
-    vif.aresetn <= 1;  // Inactive HIGH
+    vif.wb_rst_i = 1'b1;
+    vif.wb_adr_i = '0;
+    vif.wb_dat_i = '0;
+    vif.wb_sel_i = '0;
+    vif.wb_we_i  = READ;
+    vif.wb_cyc_i = 1'b0;
+    vif.wb_stb_i = 1'b0;
+    vif.wb_cti_i = CTI_CLASSIC;
+    vif.wb_bte_i = BTE_LINEAR;
+    repeat (3) @(negedge vif.wb_clk_i);
+    vif.wb_rst_i = 1'b0;
+    @(negedge vif.wb_clk_i);
   endtask
-endprogram
+endmodule

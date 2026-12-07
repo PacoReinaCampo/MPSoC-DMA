@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -43,18 +43,19 @@
 ###################################################################################
 
 ../../../../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd
-../../../../../../../rtl/vhdl/code/pkg/peripheral/peripheral_dma_pkg.vhd
-
-../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_apb4.vhd
-../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_nocres_apb4.vhd
-../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_req_apb4.vhd
+../../../../../../../rtl/vhdl/code/pkg/core/peripheral_dma_pkg.vhd
+../../../../../../../rtl/vhdl/code/pkg/peripheral/apb4/peripheral_apb4_pkg.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_arbiter_rr.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_packet_buffer.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_request_table.vhd
+../../../../../../../rtl/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_interface_apb4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_req_apb4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_nocres_apb4.vhd
+../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_apb4.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_target_apb4.vhd
 ../../../../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_top_apb4.vhd
-
-../../../../../../../rtl/vhdl/code/peripheral/peripheral_arbiter_rr.vhd
-../../../../../../../rtl/vhdl/code/peripheral/peripheral_dma_initiator_nocreq.vhd
-../../../../../../../rtl/vhdl/code/peripheral/peripheral_dma_packet_buffer.vhd
-../../../../../../../rtl/vhdl/code/peripheral/peripheral_dma_request_table.vhd
-
-../../../../../../../verification/procedures/library/peripheral/apb4/peripheral_dma_testbench.vhd
+../../../../../../../verification/procedures/application/peripheral/apb4/peripheral_dma_dut.vhd
+../../../../../../../verification/procedures/application/peripheral/apb4/peripheral_design.vhd
+../../../../../../../verification/procedures/library/peripheral/apb4/peripheral_model.vhd
+../../../../../../../verification/procedures/library/peripheral/apb4/peripheral_testbench.vhd

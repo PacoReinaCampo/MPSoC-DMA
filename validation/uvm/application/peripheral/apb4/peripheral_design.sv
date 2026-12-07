@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              UVM Peripheral Design Wrapper                 //
+//              AMBA4 APB4 Bus Interface                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -37,68 +38,25 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+import peripheral_apb4_pkg::*;
+
 module peripheral_design (
-  input             PCLK,
-  input             PRESETn,
-  input      [31:0] PADDR,
-  input             PWRITE,
-  input             PSEL,
-  input             PENABLE,
-  input      [31:0] PWDATA,
-  output reg [31:0] PRDATA,
-  output reg        PREADY,
-  output            PSLVERR
+  input  logic        pclk,
+  input  logic        presetn,
+  input  logic        psel,
+  input  logic        penable,
+  input  logic [31:0] paddr,
+  input  logic        pwrite,
+  input  logic [31:0] pwdata,
+  input  logic [ 3:0] pstrb,
+  input  logic [ 2:0] pprot,
+  output logic [31:0] prdata,
+  output logic        pready,
+  output logic        pslverr
 );
-
-  localparam IDLE     = 2'b00;
-  localparam W_ENABLE = 2'b01;
-  localparam R_ENABLE = 2'b10;
-
-  // Internal Signals
-  reg [31:0] memory [0:128];
-
-  reg [ 1:0] state;
-
-  assign PSLVERR = 1'b0;
-
-  always @(posedge PRESETn or posedge PCLK) begin
-    if (PRESETn == 0) begin
-      state  <= IDLE;
-      PRDATA <= 0;
-      PREADY <= 0;
-    end else begin
-      case (state)
-        IDLE: begin
-          if (PSEL & PENABLE) begin
-            if (PWRITE) begin
-              state <= W_ENABLE;
-            end else begin
-              state <= R_ENABLE;
-            end
-          end
-
-          PRDATA <= 0;
-        end
-        W_ENABLE: begin
-          if (PSEL & PENABLE && PWRITE) begin
-            memory[PADDR] <= PWDATA;
-            PREADY        <= 1;
-          end
-
-          state <= IDLE;
-        end
-        R_ENABLE: begin
-          if (PSEL & PENABLE && !PWRITE) begin
-            PRDATA <= memory[PADDR];
-            PREADY <= 1;
-          end
-
-          state <= IDLE;
-        end
-        default: begin
-          state <= IDLE;
-        end
-      endcase
-    end
-  end
-endmodule  // peripheral_design
+  peripheral_dma_dut dut (
+    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .paddr(paddr),
+    .pwrite(pwrite), .pwdata(pwdata), .pstrb(pstrb), .pprot(pprot),
+    .prdata(prdata), .pready(pready), .pslverr(pslverr)
+  );
+endmodule

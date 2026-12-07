@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              WishBone Bus Interface                                        --
+--              BackBone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -37,6 +37,7 @@
 --
 --------------------------------------------------------------------------------
 -- Author(s):
+--   Stefan Wallentowitz <stefan@wallentowitz.de>
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
@@ -48,10 +49,10 @@ use work.peripheral_dma_pkg.all;
 
 entity peripheral_dma_initiator_bb is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
+    ADDR_WIDTH             : integer := 32;
+    DATA_WIDTH             : integer := 32;
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     TILEID                 : integer := 0;
     NOC_PACKET_SIZE        : integer := 16
     );
@@ -77,29 +78,19 @@ entity peripheral_dma_initiator_bb is
     noc_in_valid : in  std_logic;
     noc_in_ready : out std_logic;
 
-    -- Wishbone interface for L2R data fetch
-    wb_req_ack_i : in  std_logic;
-    wb_req_cyc_o : out std_logic;
-    wb_req_stb_o : out std_logic;
-    wb_req_we_o  : out std_logic;
-    wb_req_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_req_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_req_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    wb_req_cti_o : out std_logic_vector(2 downto 0);
-    wb_req_bte_o : out std_logic_vector(1 downto 0);
-    wb_req_sel_o : out std_logic_vector(3 downto 0);
+    -- BackBone interface for L2R data fetch
+    bb_req_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    bb_req_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    bb_req_en_o   : out std_logic;
+    bb_req_we_o   : out std_logic;
+    bb_req_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
 
-    -- Wishbone interface for L2R data fetch
-    wb_res_ack_i : in  std_logic;
-    wb_res_cyc_o : out std_logic;
-    wb_res_stb_o : out std_logic;
-    wb_res_we_o  : out std_logic;
-    wb_res_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_res_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    wb_res_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    wb_res_cti_o : out std_logic_vector(2 downto 0);
-    wb_res_bte_o : out std_logic_vector(1 downto 0);
-    wb_res_sel_o : out std_logic_vector(3 downto 0)
+    -- BackBone interface for L2R data fetch
+    bb_res_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    bb_res_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    bb_res_en_o   : out std_logic;
+    bb_res_we_o   : out std_logic;
+    bb_res_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0)
     );
 end peripheral_dma_initiator_bb;
 
@@ -118,16 +109,11 @@ architecture rtl of peripheral_dma_initiator_bb is
       clk : in std_logic;
       rst : in std_logic;
 
-      wb_req_ack_i : in  std_logic;
-      wb_req_cyc_o : out std_logic;
-      wb_req_stb_o : out std_logic;
-      wb_req_we_o  : out std_logic;
-      wb_req_dat_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_req_dat_o : out std_logic_vector(DATA_WIDTH-1 downto 0);
-      wb_req_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_req_cti_o : out std_logic_vector(2 downto 0);
-      wb_req_bte_o : out std_logic_vector(1 downto 0);
-      wb_req_sel_o : out std_logic_vector(3 downto 0);
+      bb_req_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      bb_req_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      bb_req_en_o   : out std_logic;
+      bb_req_we_o   : out std_logic;
+      bb_req_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
 
       req_start      : in  std_logic;
       req_is_l2r     : in  std_logic;
@@ -144,7 +130,7 @@ architecture rtl of peripheral_dma_initiator_bb is
       ADDR_WIDTH             : integer := 32;
       DATA_WIDTH             : integer := 32;
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       TILEID                 : integer := 0;
       NOC_PACKET_SIZE        : integer := 16
       );
@@ -168,7 +154,6 @@ architecture rtl of peripheral_dma_initiator_bb is
       ctrl_done_pos : in std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       ctrl_done_en  : in std_logic;
 
-
       -- Interface to wishbone request
       req_start      : out std_logic;
       req_laddr      : out std_logic_vector(ADDR_WIDTH-1 downto 0);
@@ -184,9 +169,9 @@ architecture rtl of peripheral_dma_initiator_bb is
     generic (
       ADDR_WIDTH             : integer := 32;
       DATA_WIDTH             : integer := 32;
-      FLIT_WIDTH             : integer := FLIT_WIDTH;
+      FLIT_WIDTH             : integer := 34;
       TABLE_ENTRIES          : integer := 4;
-      TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+      TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
       NOC_PACKET_SIZE        : integer := 16;
       STATE_WIDTH            : integer := 2;
 
@@ -203,17 +188,12 @@ architecture rtl of peripheral_dma_initiator_bb is
       noc_in_valid : in  std_logic;
       noc_in_ready : out std_logic;
 
-      -- Wishbone interface for L2R data fetch
-      wb_ack_i : in  std_logic;
-      wb_cyc_o : out std_logic;
-      wb_stb_o : out std_logic;
-      wb_we_o  : out std_logic;
-      wb_dat_i : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_dat_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_adr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-      wb_cti_o : out std_logic_vector(2 downto 0);
-      wb_bte_o : out std_logic_vector(1 downto 0);
-      wb_sel_o : out std_logic_vector(3 downto 0);
+      -- BackBone interface for L2R data fetch
+      bb_addr_o : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+      bb_din_o  : out std_logic_vector(DATA_WIDTH-1 downto 0);
+      bb_en_o   : out std_logic;
+      bb_we_o   : out std_logic;
+      bb_dout_i : in  std_logic_vector(DATA_WIDTH-1 downto 0);
 
       ctrl_done_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
       ctrl_done_en  : out std_logic
@@ -235,29 +215,29 @@ architecture rtl of peripheral_dma_initiator_bb is
 
   signal ctrl_done_pos_sgn : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
   signal ctrl_done_en_sgn  : std_logic;
+
 begin
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  wb_initiator_req : peripheral_dma_initiator_req_bb
+  bb_initiator_req : peripheral_dma_initiator_req_bb
+    generic map (
+      ADDR_WIDTH => ADDR_WIDTH,
+      DATA_WIDTH => DATA_WIDTH
+      )
     port map (
       -- Outputs
-      wb_req_cyc_o   => wb_req_cyc_o,
-      wb_req_stb_o   => wb_req_stb_o,
-      wb_req_we_o    => wb_req_we_o,
-      wb_req_dat_o   => wb_req_dat_o(DATA_WIDTH-1 downto 0),
-      wb_req_adr_o   => wb_req_adr_o(ADDR_WIDTH-1 downto 0),
-      wb_req_cti_o   => wb_req_cti_o(2 downto 0),
-      wb_req_bte_o   => wb_req_bte_o(1 downto 0),
-      wb_req_sel_o   => wb_req_sel_o(3 downto 0),
+      bb_req_addr_o  => bb_req_addr_o(ADDR_WIDTH-1 downto 0),
+      bb_req_din_o   => bb_req_din_o(DATA_WIDTH-1 downto 0),
+      bb_req_en_o    => bb_req_en_o,
+      bb_req_we_o    => bb_req_we_o,
       req_data_valid => req_data_valid,
       req_data       => req_data(DATA_WIDTH-1 downto 0),
       -- Inputs
       clk            => clk,
       rst            => rst,
-      wb_req_ack_i   => wb_req_ack_i,
-      wb_req_dat_i   => wb_req_dat_i(DATA_WIDTH-1 downto 0),
+      bb_req_dout_i  => bb_req_dout_i(DATA_WIDTH-1 downto 0),
       req_start      => req_start,
       req_is_l2r     => req_is_l2r,
       req_size       => req_size(DMA_REQFIELD_SIZE_WIDTH-3 downto 0),
@@ -267,8 +247,12 @@ begin
 
   initiator_nocreq : peripheral_dma_initiator_nocreq
     generic map (
-      TILEID          => TILEID,
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      TILEID                 => TILEID,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs
@@ -292,21 +276,21 @@ begin
       req_data       => req_data(DATA_WIDTH-1 downto 0)
       );
 
-  wb_initiator_nocres : peripheral_dma_initiator_nocres_bb
+  bb_initiator_nocres : peripheral_dma_initiator_nocres_bb
     generic map (
-      NOC_PACKET_SIZE => NOC_PACKET_SIZE
+      ADDR_WIDTH             => ADDR_WIDTH,
+      DATA_WIDTH             => DATA_WIDTH,
+      TABLE_ENTRIES          => TABLE_ENTRIES,
+      TABLE_ENTRIES_PTRWIDTH => TABLE_ENTRIES_PTRWIDTH,
+      NOC_PACKET_SIZE        => NOC_PACKET_SIZE
       )
     port map (
       -- Outputs
       noc_in_ready  => noc_in_ready,
-      wb_cyc_o      => wb_res_cyc_o,                         -- Templated
-      wb_stb_o      => wb_res_stb_o,                         -- Templated
-      wb_we_o       => wb_res_we_o,                          -- Templated
-      wb_dat_o      => wb_res_dat_o(DATA_WIDTH-1 downto 0),  -- Templated
-      wb_adr_o      => wb_res_adr_o(ADDR_WIDTH-1 downto 0),  -- Templated
-      wb_cti_o      => wb_res_cti_o(2 downto 0),             -- Templated
-      wb_bte_o      => wb_res_bte_o(1 downto 0),             -- Templated
-      wb_sel_o      => wb_res_sel_o(3 downto 0),             -- Templated
+      bb_addr_o     => bb_res_addr_o(ADDR_WIDTH-1 downto 0),
+      bb_din_o      => bb_res_din_o(DATA_WIDTH-1 downto 0),
+      bb_en_o       => bb_res_en_o,
+      bb_we_o       => bb_res_we_o,
       ctrl_done_pos => ctrl_done_pos_sgn,
       ctrl_done_en  => ctrl_done_en_sgn,
       -- Inputs
@@ -314,8 +298,7 @@ begin
       rst           => rst,
       noc_in_flit   => noc_in_flit(FLIT_WIDTH-1 downto 0),
       noc_in_valid  => noc_in_valid,
-      wb_ack_i      => wb_res_ack_i,                         -- Templated
-      wb_dat_i      => wb_res_dat_i(DATA_WIDTH-1 downto 0)   -- Templated
+      bb_dout_i     => bb_res_dout_i(DATA_WIDTH-1 downto 0)
       );
 
   ctrl_done_pos <= ctrl_done_pos_sgn;

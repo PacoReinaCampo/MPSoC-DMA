@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Driver Class                                      //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,58 +38,38 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_apb4_pkg::*;
-
 class peripheral_driver;
-  // Interface instantiation
   virtual peripheral_design_if vif;
+  mailbox #(peripheral_transaction) generator_to_driver;
 
-  mailbox generator_to_driver;
-
-  // Transaction method instantiation
-  peripheral_transaction transaction;
-
-  // Constructor
-  function new(mailbox generator_to_driver, virtual peripheral_design_if vif);
+  function new(mailbox #(peripheral_transaction) generator_to_driver, virtual peripheral_design_if vif);
     this.generator_to_driver = generator_to_driver;
-
     this.vif = vif;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction tr;
     forever begin
-      // Driver to the DUT      
-      generator_to_driver.get(transaction);
+      generator_to_driver.get(tr);
+      // APB4 SETUP phase
+      @(negedge vif.pclk);
+      vif.paddr   = tr.addr;
+      vif.pprot   = PPROT_NORMAL;
+      vif.pwrite  = tr.is_write;
+      vif.pstrb   = tr.is_write ? tr.strb : 4'b0000;
+      vif.pwdata  = tr.wdata;
+      vif.psel    = 1'b1;
+      vif.penable = 1'b0;
 
-      // Task: Write
+      // APB4 ACCESS phase
+      @(negedge vif.pclk);
+      vif.penable = 1'b1;
       @(posedge vif.pclk);
-      vif.paddr  = APB_ADDRESS_TEST;
-      vif.pwrite = 1;
-      vif.psel   = 1;
-      vif.pwdata = transaction.pwdata;
+      while (vif.pready !== 1'b1) @(posedge vif.pclk);
 
-      @(posedge vif.pclk);
-      vif.psel    = 1;
-      vif.penable = 1;
-
-      @(posedge vif.pclk);
-      vif.psel    = 0;
-      vif.penable = 0;
-
-      // Task: Read
-      @(posedge vif.pclk);
-      vif.pwrite  = 0;
-      vif.psel    = 1;
-      vif.penable = 0;
-
-      @(posedge vif.pclk);
-      vif.paddr   = APB_ADDRESS_TEST;
-      vif.psel    = 1;
-      vif.penable = 1;
-
-      @(posedge vif.pclk);
-      vif.psel    = 0;
-      vif.penable = 0;
+      @(negedge vif.pclk);
+      vif.psel    = 1'b0;
+      vif.penable = 1'b0;
     end
   endtask
 endclass

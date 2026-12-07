@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Bus Interface                                     //
+//              AMBA4 APB4 Bus Interface                                      //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -37,26 +38,18 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-import peripheral_apb4_pkg::*;
-
 interface peripheral_design_if (
   input logic pclk
 );
-
   logic                  presetn;
-
   logic [PADDR_SIZE-1:0] paddr;
-  logic [           1:0] pstrb;
-  logic                  pwrite;
-  logic                  pready;
+  logic [           2:0] pprot;
   logic                  psel;
-  logic [PDATA_SIZE-1:0] pwdata;
-  logic [PDATA_SIZE-1:0] prdata;
   logic                  penable;
+  logic                  pwrite;
+  logic [PDATA_SIZE-1:0] pwdata;
+  logic [PSTRB_SIZE-1:0] pstrb;
+  logic                  pready;
+  logic [PDATA_SIZE-1:0] prdata;
   logic                  pslverr;
-
-  // clocking driver_cb @(posedge CLK);
-  //   default input #1 output #1;
-  // endclocking
-
 endinterface

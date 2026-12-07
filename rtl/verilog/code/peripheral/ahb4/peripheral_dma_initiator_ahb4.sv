@@ -71,11 +71,12 @@ module peripheral_dma_initiator_ahb4 #(
   input                   noc_in_valid,
   output                  noc_in_ready,
 
-  // Wishbone interface for L2R data fetch
+  // AHB-Lite interface for L2R data fetch
   output                  ahb4_req_hsel,
   output [ADDR_WIDTH-1:0] ahb4_req_haddr,
   output [DATA_WIDTH-1:0] ahb4_req_hwdata,
   output                  ahb4_req_hwrite,
+  output [           2:0] ahb4_req_hsize,
   output [           2:0] ahb4_req_hburst,
   output [           3:0] ahb4_req_hprot,
   output [           1:0] ahb4_req_htrans,
@@ -83,26 +84,28 @@ module peripheral_dma_initiator_ahb4 #(
 
   input [DATA_WIDTH-1:0] ahb4_req_hrdata,
   input                  ahb4_req_hready,
+  input                  ahb4_req_hresp,
 
-  // Wishbone interface for L2R data fetch
+  // AHB-Lite interface for R2L data store
   output                  ahb4_res_hsel,
   output [ADDR_WIDTH-1:0] ahb4_res_haddr,
   output [DATA_WIDTH-1:0] ahb4_res_hwdata,
   output                  ahb4_res_hwrite,
+  output [           2:0] ahb4_res_hsize,
   output [           2:0] ahb4_res_hburst,
   output [           3:0] ahb4_res_hprot,
   output [           1:0] ahb4_res_htrans,
   output                  ahb4_res_hmastlock,
 
   input [DATA_WIDTH-1:0] ahb4_res_hrdata,
-  input                  ahb4_res_hready
+  input                  ahb4_res_hready,
+  input                  ahb4_res_hresp
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  // Beginning of automatic wires (for undeclared instantiated-module outputs)
   wire [DATA_WIDTH             -1:0] req_data;
   wire                               req_data_ready;
   wire                               req_data_valid;
@@ -115,7 +118,10 @@ module peripheral_dma_initiator_ahb4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  peripheral_dma_initiator_req_ahb4 dma_initiator_req_ahb4 (
+  peripheral_dma_initiator_req_ahb4 #(
+    .ADDR_WIDTH(ADDR_WIDTH),
+    .DATA_WIDTH(DATA_WIDTH)
+  ) dma_initiator_req_ahb4 (
     .clk(clk),
     .rst(rst),
 
@@ -123,13 +129,15 @@ module peripheral_dma_initiator_ahb4 #(
     .ahb4_req_haddr    (ahb4_req_haddr[ADDR_WIDTH-1:0]),
     .ahb4_req_hwdata   (ahb4_req_hwdata[DATA_WIDTH-1:0]),
     .ahb4_req_hwrite   (ahb4_req_hwrite),
+    .ahb4_req_hsize    (ahb4_req_hsize[2:0]),
     .ahb4_req_hburst   (ahb4_req_hburst[2:0]),
     .ahb4_req_hprot    (ahb4_req_hprot[3:0]),
     .ahb4_req_htrans   (ahb4_req_htrans[1:0]),
     .ahb4_req_hmastlock(ahb4_req_hmastlock),
 
-    .ahb4_req_hready(ahb4_req_hready),
     .ahb4_req_hrdata(ahb4_req_hrdata[DATA_WIDTH-1:0]),
+    .ahb4_req_hready(ahb4_req_hready),
+    .ahb4_req_hresp (ahb4_req_hresp),
 
     .req_start     (req_start),
     .req_is_l2r    (req_is_l2r),
@@ -141,8 +149,12 @@ module peripheral_dma_initiator_ahb4 #(
   );
 
   peripheral_dma_initiator_nocreq #(
-    .TILEID         (TILEID),
-    .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_initiator_nocreq (
     .clk(clk),
     .rst(rst),
@@ -169,7 +181,11 @@ module peripheral_dma_initiator_ahb4 #(
   );
 
   peripheral_dma_initiator_nocres_ahb4 #(
-    .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_initiator_nocres_ahb4 (
     .clk(clk),
     .rst(rst),
@@ -182,6 +198,7 @@ module peripheral_dma_initiator_ahb4 #(
     .ahb4_haddr    (ahb4_res_haddr[ADDR_WIDTH-1:0]),
     .ahb4_hwdata   (ahb4_res_hwdata[DATA_WIDTH-1:0]),
     .ahb4_hwrite   (ahb4_res_hwrite),
+    .ahb4_hsize    (ahb4_res_hsize[2:0]),
     .ahb4_hburst   (ahb4_res_hburst[2:0]),
     .ahb4_hprot    (ahb4_res_hprot[3:0]),
     .ahb4_htrans   (ahb4_res_htrans[1:0]),
@@ -189,6 +206,7 @@ module peripheral_dma_initiator_ahb4 #(
 
     .ahb4_hrdata(ahb4_res_hrdata[DATA_WIDTH-1:0]),
     .ahb4_hready(ahb4_res_hready),
+    .ahb4_hresp (ahb4_res_hresp),
 
     .ctrl_done_pos(ctrl_done_pos[TABLE_ENTRIES_PTRWIDTH-1:0]),
     .ctrl_done_en (ctrl_done_en)

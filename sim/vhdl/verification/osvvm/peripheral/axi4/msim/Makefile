@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -46,10 +46,12 @@ all: build simulate
 
 build:
 	if [ ! -e work ]; then vlib work; fi
+	if [ ! -e osvvm ]; then vlib osvvm; fi
+	vcom -2008 -work osvvm -f system.osvvm.f
 	vcom -2008 -f system.f
 
 simulate:
 	vsim -c -do run.do work.peripheral_osvvm_testbench
 
 clean:
-	rm -rf work transcript
+	rm -rf work osvvm transcript

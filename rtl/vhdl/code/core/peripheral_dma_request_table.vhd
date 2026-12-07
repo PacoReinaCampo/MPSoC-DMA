@@ -51,7 +51,7 @@ use work.peripheral_dma_pkg.all;
 entity peripheral_dma_request_table is
   generic (
     TABLE_ENTRIES          : integer := 4;
-    TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
+    TABLE_ENTRIES_PTRWIDTH : integer := integer(ceil(log2(real(4))));
     GENERATE_INTERRUPT     : integer := 1
     );
   port (
@@ -124,8 +124,10 @@ begin
           transfer_done(i)  <= '0';
         end loop;
       -- for
-      elsif (if_write_en = '1') then
-        transfer_request_table(to_integer(unsigned(if_write_pos))) <= (not if_write_mask and transfer_request_table(to_integer(unsigned(if_write_pos)))) or (if_write_mask and if_write_req);
+      else
+        if (if_write_en = '1') then
+          transfer_request_table(to_integer(unsigned(if_write_pos))) <= (not if_write_mask and transfer_request_table(to_integer(unsigned(if_write_pos)))) or (if_write_mask and if_write_req);
+        end if;
         for i in 0 to TABLE_ENTRIES - 1 loop
           if (if_valid_en = '1' and (unsigned(if_valid_pos) = to_unsigned(i, TABLE_ENTRIES_PTRWIDTH))) then
             -- Start transfer
@@ -154,5 +156,5 @@ begin
   end generate;
 
   -- The interrupt is set when any request is valid and done
-  irq <= (transfer_valid and transfer_done) and std_logic_vector(to_unsigned(1, TABLE_ENTRIES));
+  irq <= (transfer_valid and transfer_done) and (TABLE_ENTRIES-1 downto 0 => '1');
 end rtl;

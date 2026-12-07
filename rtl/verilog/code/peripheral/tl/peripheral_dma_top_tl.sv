@@ -11,7 +11,7 @@
 //                                                                            //
 //              MPSoC-RISCV CPU                                               //
 //              Direct Access Memory Interface                                //
-//              AMBA4 AHB-Lite Bus Interface                                  //
+//              TileLink UL Bus Interface                                     //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2018-2019 by the author(s)
@@ -37,10 +37,11 @@
 ////////////////////////////////////////////////////////////////////////////////
 // Author(s):
 //   Michael Tempelmeier <michael.tempelmeier@tum.de>
-//   Stefan Wallentowitz <stefan.wallentowitz@tum.de>
+//   Stefan Wallentowitz <stefan@wallentowitz.de>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 import peripheral_dma_pkg::*;
+import peripheral_tl_pkg::*;
 
 module peripheral_dma_top_tl #(
   parameter ADDR_WIDTH = 32,
@@ -71,33 +72,51 @@ module peripheral_dma_top_tl #(
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
 
-  input                  biu_if_hsel,
-  input [ADDR_WIDTH-1:0] biu_if_haddr,
-  input [DATA_WIDTH-1:0] biu_if_hwdata,
-  input                  biu_if_hwrite,
-  input [           2:0] biu_if_hsize,
-  input [           2:0] biu_if_hburst,
-  input [           3:0] biu_if_hprot,
-  input [           1:0] biu_if_htrans,
-  input                  biu_if_hmastlock,
+  // TileLink UL Slave Interface (DMA Configuration)
+  input  [           2:0] tl_if_a_opcode,
+  input  [           2:0] tl_if_a_param,
+  input  [   TL_SZW-1:0]  tl_if_a_size,
+  input  [  TL_SRCW-1:0]  tl_if_a_source,
+  input  [ADDR_WIDTH-1:0] tl_if_a_address,
+  input  [   TL_DBW-1:0]  tl_if_a_mask,
+  input  [DATA_WIDTH-1:0] tl_if_a_data,
+  input                   tl_if_a_corrupt,
+  input                   tl_if_a_valid,
+  output                  tl_if_a_ready,
 
-  output [DATA_WIDTH-1:0] biu_if_hrdata,
-  output                  biu_if_hready,
-  output                  biu_if_hresp,
+  output [           2:0] tl_if_d_opcode,
+  output [           2:0] tl_if_d_param,
+  output [   TL_SZW-1:0]  tl_if_d_size,
+  output [  TL_SRCW-1:0]  tl_if_d_source,
+  output                  tl_if_d_sink,
+  output                  tl_if_d_denied,
+  output [DATA_WIDTH-1:0] tl_if_d_data,
+  output                  tl_if_d_corrupt,
+  output                  tl_if_d_valid,
+  input                   tl_if_d_ready,
 
-  output reg                  biu_hsel,
-  output reg [ADDR_WIDTH-1:0] biu_haddr,
-  output reg [DATA_WIDTH-1:0] biu_hwdata,
-  output reg                  biu_hwrite,
-  output     [           2:0] biu_hsize,
-  output reg [           2:0] biu_hburst,
-  output reg [           3:0] biu_hprot,
-  output reg [           1:0] biu_htrans,
-  output reg                  biu_hmastlock,
+  // TileLink UL Master Interface (Local Memory)
+  output reg [           2:0] tl_a_opcode,
+  output reg [           2:0] tl_a_param,
+  output reg [   TL_SZW-1:0]  tl_a_size,
+  output reg [  TL_SRCW-1:0]  tl_a_source,
+  output reg [ADDR_WIDTH-1:0] tl_a_address,
+  output reg [   TL_DBW-1:0]  tl_a_mask,
+  output reg [DATA_WIDTH-1:0] tl_a_data,
+  output reg                  tl_a_corrupt,
+  output reg                  tl_a_valid,
+  input                       tl_a_ready,
 
-  input [DATA_WIDTH-1:0] biu_hrdata,
-  input                  biu_hready,
-  input                  biu_hresp,
+  input      [           2:0] tl_d_opcode,
+  input      [           2:0] tl_d_param,
+  input      [   TL_SZW-1:0]  tl_d_size,
+  input      [  TL_SRCW-1:0]  tl_d_source,
+  input                       tl_d_sink,
+  input                       tl_d_denied,
+  input      [DATA_WIDTH-1:0] tl_d_data,
+  input                       tl_d_corrupt,
+  input                       tl_d_valid,
+  output reg                  tl_d_ready,
 
   output [TABLE_ENTRIES-1:0] irq
 );
@@ -106,100 +125,146 @@ module peripheral_dma_top_tl #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam biu_arb_req = 2'b00;
-  localparam biu_arb_res = 2'b01;
-  localparam biu_arb_target = 2'b10;
+  localparam tl_arb_req    = 2'b00;
+  localparam tl_arb_res    = 2'b01;
+  localparam tl_arb_target = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [            ADDR_WIDTH-1:0] biu_req_haddr;
-  wire [            DATA_WIDTH-1:0] biu_req_hwdata;
-  wire                              biu_req_hmastlock;
-  wire                              biu_req_hsel;
-  wire                              biu_req_hwrite;
-  wire [                       3:0] biu_req_hprot;
-  wire [                       2:0] biu_req_hburst;
-  wire [                       1:0] biu_req_htrans;
+  wire [           2:0] tl_req_a_opcode;
+  wire [           2:0] tl_req_a_param;
+  wire [   TL_SZW-1:0]  tl_req_a_size;
+  wire [  TL_SRCW-1:0]  tl_req_a_source;
+  wire [ADDR_WIDTH-1:0] tl_req_a_address;
+  wire [   TL_DBW-1:0]  tl_req_a_mask;
+  wire [DATA_WIDTH-1:0] tl_req_a_data;
+  wire                  tl_req_a_corrupt;
+  wire                  tl_req_a_valid;
+  reg                   tl_req_a_ready;
 
-  reg  [            DATA_WIDTH-1:0] biu_req_hrdata;
-  reg                               biu_req_hready;
+  reg  [           2:0] tl_req_d_opcode;
+  reg  [           2:0] tl_req_d_param;
+  reg  [   TL_SZW-1:0]  tl_req_d_size;
+  reg  [  TL_SRCW-1:0]  tl_req_d_source;
+  reg                   tl_req_d_sink;
+  reg                   tl_req_d_denied;
+  reg  [DATA_WIDTH-1:0] tl_req_d_data;
+  reg                   tl_req_d_corrupt;
+  reg                   tl_req_d_valid;
+  wire                  tl_req_d_ready;
 
-  wire [            ADDR_WIDTH-1:0] biu_res_haddr;
-  wire [            DATA_WIDTH-1:0] biu_res_hwdata;
-  wire                              biu_res_hmastlock;
-  wire                              biu_res_hsel;
-  wire                              biu_res_hwrite;
-  wire [                       3:0] biu_res_hprot;
-  wire [                       2:0] biu_res_hburst;
-  wire [                       1:0] biu_res_htrans;
+  wire [           2:0] tl_res_a_opcode;
+  wire [           2:0] tl_res_a_param;
+  wire [   TL_SZW-1:0]  tl_res_a_size;
+  wire [  TL_SRCW-1:0]  tl_res_a_source;
+  wire [ADDR_WIDTH-1:0] tl_res_a_address;
+  wire [   TL_DBW-1:0]  tl_res_a_mask;
+  wire [DATA_WIDTH-1:0] tl_res_a_data;
+  wire                  tl_res_a_corrupt;
+  wire                  tl_res_a_valid;
+  reg                   tl_res_a_ready;
 
-  reg  [            DATA_WIDTH-1:0] biu_res_hrdata;
-  reg                               biu_res_hready;
+  reg  [           2:0] tl_res_d_opcode;
+  reg  [           2:0] tl_res_d_param;
+  reg  [   TL_SZW-1:0]  tl_res_d_size;
+  reg  [  TL_SRCW-1:0]  tl_res_d_source;
+  reg                   tl_res_d_sink;
+  reg                   tl_res_d_denied;
+  reg  [DATA_WIDTH-1:0] tl_res_d_data;
+  reg                   tl_res_d_corrupt;
+  reg                   tl_res_d_valid;
+  wire                  tl_res_d_ready;
 
-  wire [            ADDR_WIDTH-1:0] biu_target_haddr;
-  wire [            DATA_WIDTH-1:0] biu_target_hwdata;
-  wire                              biu_target_hmastlock;
-  wire                              biu_target_hsel;
-  wire                              biu_target_hwrite;
-  wire [                       2:0] biu_target_hburst;
-  wire [                       1:0] biu_target_htrans;
+  wire [           2:0] tl_target_a_opcode;
+  wire [           2:0] tl_target_a_param;
+  wire [   TL_SZW-1:0]  tl_target_a_size;
+  wire [  TL_SRCW-1:0]  tl_target_a_source;
+  wire [ADDR_WIDTH-1:0] tl_target_a_address;
+  wire [   TL_DBW-1:0]  tl_target_a_mask;
+  wire [DATA_WIDTH-1:0] tl_target_a_data;
+  wire                  tl_target_a_corrupt;
+  wire                  tl_target_a_valid;
+  reg                   tl_target_a_ready;
 
-  reg  [            DATA_WIDTH-1:0] biu_target_hrdata;
-  reg                               biu_target_hready;
+  reg  [           2:0] tl_target_d_opcode;
+  reg  [           2:0] tl_target_d_param;
+  reg  [   TL_SZW-1:0]  tl_target_d_size;
+  reg  [  TL_SRCW-1:0]  tl_target_d_source;
+  reg                   tl_target_d_sink;
+  reg                   tl_target_d_denied;
+  reg  [DATA_WIDTH-1:0] tl_target_d_data;
+  reg                   tl_target_d_corrupt;
+  reg                   tl_target_d_valid;
+  wire                  tl_target_d_ready;
 
-  // Beginning of automatic wires (for undeclared instantiated-module outputs)
-  wire                              ctrl_done_en;  // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;  // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;  // From ctrl_initiator
-  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;  // From request_table
-  wire [TABLE_ENTRIES         -1:0] done;  // From request_table
-  wire                              if_valid_en;  // From wb interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;  // From wb interface
-  wire                              if_valid_set;  // From wb interface
-  wire                              if_validrd_en;  // From wb interface
-  wire                              if_write_en;  // From wb interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;  // From wb interface
-  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;  // From wb interface
-  wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;  // From wb interface
-  wire [TABLE_ENTRIES         -1:0] valid;  // From request_table
-  wire [                       3:0] biu_target_hprot;  // From target
-  // End of automatics
+  wire                              ctrl_done_en;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;
+  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;
+  wire [TABLE_ENTRIES         -1:0] done;
+  wire                              if_valid_en;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;
+  wire                              if_valid_set;
+  wire                              if_validrd_en;
+  wire                              if_write_en;
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;
+  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;
+  wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;
+  wire [TABLE_ENTRIES         -1:0] valid;
 
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_in_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_write_pos;
 
-  reg  [                       1:0] biu_arb;
+  reg  [                       1:0] tl_arb;
   reg  [                       1:0] nxt_tl_arb;
 
-  wire                              biu_arb_active;
+  wire                              tl_req_active;
+  wire                              tl_res_active;
+  wire                              tl_target_active;
+  wire                              tl_arb_active;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
-
-  assign biu_if_hresp     = 1'b0;
 
   assign ctrl_out_read_pos = 0;
   assign ctrl_in_read_pos  = 0;
   assign ctrl_write_pos    = 0;
 
   peripheral_dma_interface_tl #(
-    .TILEID(TILEID)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID)
   ) dma_interface_tl (
     .clk(clk),
     .rst(rst),
 
-    .biu_if_hsel     (biu_if_hsel),
-    .biu_if_haddr    (biu_if_haddr[ADDR_WIDTH-1:0]),
-    .biu_if_hrdata   (biu_if_hrdata[DATA_WIDTH-1:0]),
-    .biu_if_hmastlock(biu_if_hmastlock),
-    .biu_if_hwrite   (biu_if_hwrite),
+    .tl_if_a_opcode (tl_if_a_opcode[2:0]),
+    .tl_if_a_param  (tl_if_a_param[2:0]),
+    .tl_if_a_size   (tl_if_a_size[TL_SZW-1:0]),
+    .tl_if_a_source (tl_if_a_source[TL_SRCW-1:0]),
+    .tl_if_a_address(tl_if_a_address[ADDR_WIDTH-1:0]),
+    .tl_if_a_mask   (tl_if_a_mask[TL_DBW-1:0]),
+    .tl_if_a_data   (tl_if_a_data[DATA_WIDTH-1:0]),
+    .tl_if_a_corrupt(tl_if_a_corrupt),
+    .tl_if_a_valid  (tl_if_a_valid),
+    .tl_if_a_ready  (tl_if_a_ready),
 
-    .biu_if_hwdata(biu_if_hwdata[DATA_WIDTH-1:0]),
-    .biu_if_hready(biu_if_hready),
+    .tl_if_d_opcode (tl_if_d_opcode[2:0]),
+    .tl_if_d_param  (tl_if_d_param[2:0]),
+    .tl_if_d_size   (tl_if_d_size[TL_SZW-1:0]),
+    .tl_if_d_source (tl_if_d_source[TL_SRCW-1:0]),
+    .tl_if_d_sink   (tl_if_d_sink),
+    .tl_if_d_denied (tl_if_d_denied),
+    .tl_if_d_data   (tl_if_d_data[DATA_WIDTH-1:0]),
+    .tl_if_d_corrupt(tl_if_d_corrupt),
+    .tl_if_d_valid  (tl_if_d_valid),
+    .tl_if_d_ready  (tl_if_d_ready),
 
     .if_write_req   (if_write_req[DMA_REQUEST_WIDTH-1:0]),
     .if_write_pos   (if_write_pos[TABLE_ENTRIES_PTRWIDTH-1:0]),
@@ -215,7 +280,9 @@ module peripheral_dma_top_tl #(
   );
 
   peripheral_dma_request_table #(
-    .GENERATE_INTERRUPT(GENERATE_INTERRUPT)
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .GENERATE_INTERRUPT    (GENERATE_INTERRUPT)
   ) dma_request_table (
     .clk(clk),
     .rst(rst),
@@ -243,7 +310,12 @@ module peripheral_dma_top_tl #(
   );
 
   peripheral_dma_initiator_tl #(
-    .TILEID(TILEID)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_initiator_tl (
     .clk(clk),
     .rst(rst),
@@ -264,34 +336,58 @@ module peripheral_dma_top_tl #(
     .noc_in_valid(noc_in_res_valid),
     .noc_in_ready(noc_in_res_ready),
 
-    .biu_req_hsel     (biu_req_hsel),
-    .biu_req_haddr    (biu_req_haddr[ADDR_WIDTH-1:0]),
-    .biu_req_hwdata   (biu_req_hwdata[DATA_WIDTH-1:0]),
-    .biu_req_hwrite   (biu_req_hwrite),
-    .biu_req_hburst   (biu_req_hburst[2:0]),
-    .biu_req_hprot    (biu_req_hprot[3:0]),
-    .biu_req_htrans   (biu_req_htrans[1:0]),
-    .biu_req_hmastlock(biu_req_hmastlock),
+    .tl_req_a_opcode (tl_req_a_opcode[2:0]),
+    .tl_req_a_param  (tl_req_a_param[2:0]),
+    .tl_req_a_size   (tl_req_a_size[TL_SZW-1:0]),
+    .tl_req_a_source (tl_req_a_source[TL_SRCW-1:0]),
+    .tl_req_a_address(tl_req_a_address[ADDR_WIDTH-1:0]),
+    .tl_req_a_mask   (tl_req_a_mask[TL_DBW-1:0]),
+    .tl_req_a_data   (tl_req_a_data[DATA_WIDTH-1:0]),
+    .tl_req_a_corrupt(tl_req_a_corrupt),
+    .tl_req_a_valid  (tl_req_a_valid),
+    .tl_req_a_ready  (tl_req_a_ready),
 
-    .biu_req_hrdata(biu_req_hrdata[DATA_WIDTH-1:0]),
-    .biu_req_hready(biu_req_hready),
+    .tl_req_d_opcode (tl_req_d_opcode[2:0]),
+    .tl_req_d_param  (tl_req_d_param[2:0]),
+    .tl_req_d_size   (tl_req_d_size[TL_SZW-1:0]),
+    .tl_req_d_source (tl_req_d_source[TL_SRCW-1:0]),
+    .tl_req_d_sink   (tl_req_d_sink),
+    .tl_req_d_denied (tl_req_d_denied),
+    .tl_req_d_data   (tl_req_d_data[DATA_WIDTH-1:0]),
+    .tl_req_d_corrupt(tl_req_d_corrupt),
+    .tl_req_d_valid  (tl_req_d_valid),
+    .tl_req_d_ready  (tl_req_d_ready),
 
-    .biu_res_hsel     (biu_res_hsel),
-    .biu_res_haddr    (biu_res_haddr[ADDR_WIDTH-1:0]),
-    .biu_res_hwdata   (biu_res_hwdata[DATA_WIDTH-1:0]),
-    .biu_res_hwrite   (biu_res_hwrite),
-    .biu_res_hburst   (biu_res_hburst[2:0]),
-    .biu_res_hprot    (biu_res_hprot[3:0]),
-    .biu_res_htrans   (biu_res_htrans[1:0]),
-    .biu_res_hmastlock(biu_res_hmastlock),
+    .tl_res_a_opcode (tl_res_a_opcode[2:0]),
+    .tl_res_a_param  (tl_res_a_param[2:0]),
+    .tl_res_a_size   (tl_res_a_size[TL_SZW-1:0]),
+    .tl_res_a_source (tl_res_a_source[TL_SRCW-1:0]),
+    .tl_res_a_address(tl_res_a_address[ADDR_WIDTH-1:0]),
+    .tl_res_a_mask   (tl_res_a_mask[TL_DBW-1:0]),
+    .tl_res_a_data   (tl_res_a_data[DATA_WIDTH-1:0]),
+    .tl_res_a_corrupt(tl_res_a_corrupt),
+    .tl_res_a_valid  (tl_res_a_valid),
+    .tl_res_a_ready  (tl_res_a_ready),
 
-    .biu_res_hrdata(biu_res_hrdata[DATA_WIDTH-1:0]),
-    .biu_res_hready(biu_res_hready)
+    .tl_res_d_opcode (tl_res_d_opcode[2:0]),
+    .tl_res_d_param  (tl_res_d_param[2:0]),
+    .tl_res_d_size   (tl_res_d_size[TL_SZW-1:0]),
+    .tl_res_d_source (tl_res_d_source[TL_SRCW-1:0]),
+    .tl_res_d_sink   (tl_res_d_sink),
+    .tl_res_d_denied (tl_res_d_denied),
+    .tl_res_d_data   (tl_res_d_data[DATA_WIDTH-1:0]),
+    .tl_res_d_corrupt(tl_res_d_corrupt),
+    .tl_res_d_valid  (tl_res_d_valid),
+    .tl_res_d_ready  (tl_res_d_ready)
   );
 
   peripheral_dma_target_tl #(
-    .TILEID         (TILEID),
-    .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
+    .ADDR_WIDTH            (ADDR_WIDTH),
+    .DATA_WIDTH            (DATA_WIDTH),
+    .TABLE_ENTRIES         (TABLE_ENTRIES),
+    .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
+    .TILEID                (TILEID),
+    .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
   ) dma_target_tl (
     .clk(clk),
     .rst(rst),
@@ -304,107 +400,167 @@ module peripheral_dma_top_tl #(
     .noc_in_valid(noc_in_req_valid),
     .noc_in_ready(noc_in_req_ready),
 
-    .biu_hsel     (biu_target_hsel),
-    .biu_haddr    (biu_target_haddr[ADDR_WIDTH-1:0]),
-    .biu_hwdata   (biu_target_hwdata[DATA_WIDTH-1:0]),
-    .biu_hwrite   (biu_target_hwrite),
-    .biu_hburst   (biu_target_hburst[2:0]),
-    .biu_hprot    (biu_target_hprot[3:0]),
-    .biu_htrans   (biu_target_htrans[1:0]),
-    .biu_hmastlock(biu_target_hmastlock),
+    .tl_a_opcode (tl_target_a_opcode[2:0]),
+    .tl_a_param  (tl_target_a_param[2:0]),
+    .tl_a_size   (tl_target_a_size[TL_SZW-1:0]),
+    .tl_a_source (tl_target_a_source[TL_SRCW-1:0]),
+    .tl_a_address(tl_target_a_address[ADDR_WIDTH-1:0]),
+    .tl_a_mask   (tl_target_a_mask[TL_DBW-1:0]),
+    .tl_a_data   (tl_target_a_data[DATA_WIDTH-1:0]),
+    .tl_a_corrupt(tl_target_a_corrupt),
+    .tl_a_valid  (tl_target_a_valid),
+    .tl_a_ready  (tl_target_a_ready),
 
-    .biu_hrdata(biu_target_hrdata[DATA_WIDTH-1:0]),
-    .biu_hready(biu_target_hready)
+    .tl_d_opcode (tl_target_d_opcode[2:0]),
+    .tl_d_param  (tl_target_d_param[2:0]),
+    .tl_d_size   (tl_target_d_size[TL_SZW-1:0]),
+    .tl_d_source (tl_target_d_source[TL_SRCW-1:0]),
+    .tl_d_sink   (tl_target_d_sink),
+    .tl_d_denied (tl_target_d_denied),
+    .tl_d_data   (tl_target_d_data[DATA_WIDTH-1:0]),
+    .tl_d_corrupt(tl_target_d_corrupt),
+    .tl_d_valid  (tl_target_d_valid),
+    .tl_d_ready  (tl_target_d_ready)
   );
 
   always @(posedge clk) begin
     if (rst) begin
-      biu_arb <= biu_arb_target;
+      tl_arb <= tl_arb_target;
     end else begin
-      biu_arb <= nxt_tl_arb;
+      tl_arb <= nxt_tl_arb;
     end
   end
 
-  assign biu_arb_active = ((biu_arb == biu_arb_req) & biu_req_hmastlock) | ((biu_arb == biu_arb_res) & biu_res_hmastlock) | ((biu_arb == biu_arb_target) & biu_target_hmastlock);
+  assign tl_req_active    = tl_req_a_valid | tl_req_d_ready;
+  assign tl_res_active    = tl_res_a_valid | tl_res_d_ready;
+  assign tl_target_active = tl_target_a_valid | tl_target_d_ready;
+
+  assign tl_arb_active    = ((tl_arb == tl_arb_req) & tl_req_active) | ((tl_arb == tl_arb_res) & tl_res_active) | ((tl_arb == tl_arb_target) & tl_target_active);
 
   always @(*) begin
-    if (biu_arb_active) begin
-      nxt_tl_arb = biu_arb;
+    if (tl_arb_active) begin
+      nxt_tl_arb = tl_arb;
     end else begin
-      if (biu_target_hmastlock) begin
-        nxt_tl_arb = biu_arb_target;
-      end else if (biu_res_hmastlock) begin
-        nxt_tl_arb = biu_arb_res;
-      end else if (biu_req_hmastlock) begin
-        nxt_tl_arb = biu_arb_req;
+      if (tl_target_active) begin
+        nxt_tl_arb = tl_arb_target;
+      end else if (tl_res_active) begin
+        nxt_tl_arb = tl_arb_res;
+      end else if (tl_req_active) begin
+        nxt_tl_arb = tl_arb_req;
       end else begin
-        nxt_tl_arb = biu_arb_target;
+        nxt_tl_arb = tl_arb_target;
       end
     end
   end
 
-  assign biu_hsize = 3'b0;
   always @(*) begin
-    if (biu_arb == biu_arb_target) begin
-      biu_haddr         = biu_target_haddr;
-      biu_hwdata        = biu_target_hwdata;
-      biu_hmastlock     = biu_target_hmastlock;
-      biu_hsel          = biu_target_hsel;
-      biu_hprot         = biu_target_hprot;
-      biu_hwrite        = biu_target_hwrite;
-      biu_htrans        = biu_target_htrans;
-      biu_hburst        = biu_target_hburst;
-      biu_target_hready = biu_hready;
-      biu_target_hrdata = biu_hrdata;
-      biu_req_hready    = 1'b0;
-      biu_req_hrdata    = 32'hx;
-      biu_res_hready    = 1'b0;
-      biu_res_hrdata    = 32'hx;
-    end else if (biu_arb == biu_arb_res) begin
-      biu_haddr         = biu_res_haddr;
-      biu_hwdata        = biu_res_hwdata;
-      biu_hmastlock     = biu_res_hmastlock;
-      biu_hsel          = biu_res_hsel;
-      biu_hprot         = biu_res_hprot;
-      biu_hwrite        = biu_res_hwrite;
-      biu_htrans        = biu_res_htrans;
-      biu_hburst        = biu_res_hburst;
-      biu_res_hready    = biu_hready;
-      biu_res_hrdata    = biu_hrdata;
-      biu_req_hready    = 1'b0;
-      biu_req_hrdata    = 32'hx;
-      biu_target_hready = 1'b0;
-      biu_target_hrdata = 32'hx;
-    end else if (biu_arb == biu_arb_req) begin
-      biu_haddr         = biu_req_haddr;
-      biu_hwdata        = biu_req_hwdata;
-      biu_hmastlock     = biu_req_hmastlock;
-      biu_hsel          = biu_req_hsel;
-      biu_hprot         = biu_req_hprot;
-      biu_hwrite        = biu_req_hwrite;
-      biu_htrans        = biu_req_htrans;
-      biu_hburst        = biu_req_hburst;
-      biu_req_hready    = biu_hready;
-      biu_req_hrdata    = biu_hrdata;
-      biu_res_hready    = 1'b0;
-      biu_res_hrdata    = 32'hx;
-      biu_target_hready = 1'b0;
-      biu_target_hrdata = 32'hx;
-    end else begin
-      biu_haddr         = 32'h0;
-      biu_hwdata        = 32'h0;
-      biu_hmastlock     = 1'b0;
-      biu_hsel          = 1'b0;
-      biu_hprot         = 4'h0;
-      biu_hwrite        = 1'b0;
-      biu_htrans        = 2'b00;
-      biu_hburst        = 3'b000;
-      biu_req_hready    = 1'b0;
-      biu_req_hrdata    = 32'hx;
-      biu_res_hready    = 1'b0;
-      biu_res_hrdata    = 32'hx;
-      biu_target_hready = 1'b0;
-      biu_target_hrdata = 32'hx;
+    tl_a_opcode        = TL_A_GET;
+    tl_a_param         = 3'b000;
+    tl_a_size          = TL_SIZE_WORD;
+    tl_a_source        = {TL_SRCW{1'b0}};
+    tl_a_address       = {ADDR_WIDTH{1'b0}};
+    tl_a_mask          = 4'b0000;
+    tl_a_data          = {DATA_WIDTH{1'b0}};
+    tl_a_corrupt       = 1'b0;
+    tl_a_valid         = 1'b0;
+    tl_d_ready         = 1'b0;
+
+    tl_req_a_ready     = 1'b0;
+    tl_req_d_opcode    = TL_D_ACCESS_ACK;
+    tl_req_d_param     = 3'b000;
+    tl_req_d_size      = TL_SIZE_WORD;
+    tl_req_d_source    = {TL_SRCW{1'b0}};
+    tl_req_d_sink      = 1'b0;
+    tl_req_d_denied    = 1'b0;
+    tl_req_d_data      = {DATA_WIDTH{1'b0}};
+    tl_req_d_corrupt   = 1'b0;
+    tl_req_d_valid     = 1'b0;
+
+    tl_res_a_ready     = 1'b0;
+    tl_res_d_opcode    = TL_D_ACCESS_ACK;
+    tl_res_d_param     = 3'b000;
+    tl_res_d_size      = TL_SIZE_WORD;
+    tl_res_d_source    = {TL_SRCW{1'b0}};
+    tl_res_d_sink      = 1'b0;
+    tl_res_d_denied    = 1'b0;
+    tl_res_d_data      = {DATA_WIDTH{1'b0}};
+    tl_res_d_corrupt   = 1'b0;
+    tl_res_d_valid     = 1'b0;
+
+    tl_target_a_ready  = 1'b0;
+    tl_target_d_opcode = TL_D_ACCESS_ACK;
+    tl_target_d_param  = 3'b000;
+    tl_target_d_size   = TL_SIZE_WORD;
+    tl_target_d_source = {TL_SRCW{1'b0}};
+    tl_target_d_sink   = 1'b0;
+    tl_target_d_denied = 1'b0;
+    tl_target_d_data   = {DATA_WIDTH{1'b0}};
+    tl_target_d_corrupt= 1'b0;
+    tl_target_d_valid  = 1'b0;
+
+    if (tl_arb == tl_arb_target) begin
+      tl_a_opcode         = tl_target_a_opcode;
+      tl_a_param          = tl_target_a_param;
+      tl_a_size           = tl_target_a_size;
+      tl_a_source         = tl_target_a_source;
+      tl_a_address        = tl_target_a_address;
+      tl_a_mask           = tl_target_a_mask;
+      tl_a_data           = tl_target_a_data;
+      tl_a_corrupt        = tl_target_a_corrupt;
+      tl_a_valid          = tl_target_a_valid;
+      tl_d_ready          = tl_target_d_ready;
+      tl_target_a_ready   = tl_a_ready;
+      tl_target_d_opcode  = tl_d_opcode;
+      tl_target_d_param   = tl_d_param;
+      tl_target_d_size    = tl_d_size;
+      tl_target_d_source  = tl_d_source;
+      tl_target_d_sink    = tl_d_sink;
+      tl_target_d_denied  = tl_d_denied;
+      tl_target_d_data    = tl_d_data;
+      tl_target_d_corrupt = tl_d_corrupt;
+      tl_target_d_valid   = tl_d_valid;
+    end else if (tl_arb == tl_arb_res) begin
+      tl_a_opcode      = tl_res_a_opcode;
+      tl_a_param       = tl_res_a_param;
+      tl_a_size        = tl_res_a_size;
+      tl_a_source      = tl_res_a_source;
+      tl_a_address     = tl_res_a_address;
+      tl_a_mask        = tl_res_a_mask;
+      tl_a_data        = tl_res_a_data;
+      tl_a_corrupt     = tl_res_a_corrupt;
+      tl_a_valid       = tl_res_a_valid;
+      tl_d_ready       = tl_res_d_ready;
+      tl_res_a_ready   = tl_a_ready;
+      tl_res_d_opcode  = tl_d_opcode;
+      tl_res_d_param   = tl_d_param;
+      tl_res_d_size    = tl_d_size;
+      tl_res_d_source  = tl_d_source;
+      tl_res_d_sink    = tl_d_sink;
+      tl_res_d_denied  = tl_d_denied;
+      tl_res_d_data    = tl_d_data;
+      tl_res_d_corrupt = tl_d_corrupt;
+      tl_res_d_valid   = tl_d_valid;
+    end else if (tl_arb == tl_arb_req) begin
+      tl_a_opcode      = tl_req_a_opcode;
+      tl_a_param       = tl_req_a_param;
+      tl_a_size        = tl_req_a_size;
+      tl_a_source      = tl_req_a_source;
+      tl_a_address     = tl_req_a_address;
+      tl_a_mask        = tl_req_a_mask;
+      tl_a_data        = tl_req_a_data;
+      tl_a_corrupt     = tl_req_a_corrupt;
+      tl_a_valid       = tl_req_a_valid;
+      tl_d_ready       = tl_req_d_ready;
+      tl_req_a_ready   = tl_a_ready;
+      tl_req_d_opcode  = tl_d_opcode;
+      tl_req_d_param   = tl_d_param;
+      tl_req_d_size    = tl_d_size;
+      tl_req_d_source  = tl_d_source;
+      tl_req_d_sink    = tl_d_sink;
+      tl_req_d_denied  = tl_d_denied;
+      tl_req_d_data    = tl_d_data;
+      tl_req_d_corrupt = tl_d_corrupt;
+      tl_req_d_valid   = tl_d_valid;
     end
   end
 endmodule

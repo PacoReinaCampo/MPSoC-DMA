@@ -9,11 +9,12 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-DMA Verification                                        //
+//              UVM Peripheral Design Wrapper                 //
+//              BackBone Bus Interface                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2022-2025 by the author(s)
+// Copyright (c) 2018-2025 by the author(s)
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -39,46 +40,17 @@
 
 import peripheral_bb_pkg::*;
 
-module peripheral_design #(
-  parameter AW = 32,  // Address bus
-  parameter DW = 32,  // Data bus
-
-  parameter MEMORY_SIZE = 256  // Memory Size
-) (
-  input  wire          mclk,  // RAM clock
-  input  wire          rst,   // Asynchronous Reset - active low
-
-  input  wire [AW-1:0] addr,  // RAM address
-  output reg  [DW-1:0] dout,  // RAM data input
-  input  wire [DW-1:0] din,   // RAM data output
-  input  wire          cen,   // RAM chip enable (low active)
-  input  wire [   1:0] wen    // RAM write enable (low active)
+module peripheral_design (
+  input  logic        clk,
+  input  logic        rst,
+  input  logic [31:0] bb_addr_i,
+  input  logic [31:0] bb_din_i,
+  input  logic        bb_en_i,
+  input  logic        bb_we_i,
+  output logic [31:0] bb_dout_o
 );
-
-  // RAM Memory
-
-  reg  [DW-1:0] memory [0:(MEMORY_SIZE/2)-1];
-
-  reg  [AW-1:0] ram_address_register;
-
-  wire [DW-1:0] memory_value = memory[addr];
-
-  always @(posedge mclk) begin
-    if (~rst) begin
-      memory[addr] <= 0;
-    end else if (~cen & addr < (MEMORY_SIZE/2)) begin
-      if (wen == 2'b00) begin
-        memory[addr] <= din;
-      end else if (wen == 2'b01) begin
-        memory[addr] <= {din[DW-1:DW/2], memory_value[DW/2-1:0]};
-      end else if (wen == 2'b10) begin
-        memory[addr] <= {memory_value[DW-1:DW/2], din[DW/2-1:0]};
-      end
-
-      ram_address_register <= addr;
-    end
-  end
-
-  assign dout = memory[ram_address_register];
-
-endmodule  // peripheral_design
+  peripheral_dma_dut dut (
+    .clk(clk), .rst(rst), .bb_addr_i(bb_addr_i), .bb_din_i(bb_din_i),
+    .bb_en_i(bb_en_i), .bb_we_i(bb_we_i), .bb_dout_o(bb_dout_o)
+  );
+endmodule

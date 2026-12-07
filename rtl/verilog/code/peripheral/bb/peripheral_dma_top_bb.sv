@@ -131,7 +131,6 @@ module peripheral_dma_top_bb #(
   wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;  // From bb interface
   wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;  // From bb interface
   wire [TABLE_ENTRIES         -1:0] valid;  // From request_table
-  wire [                       3:0] bb_target_sel_o;  // From target
   // End of automatics
 
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
@@ -146,9 +145,6 @@ module peripheral_dma_top_bb #(
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
-
-  assign bb_if_err_o       = 1'b0;
-  assign bb_if_rty_o       = 1'b0;
 
   assign ctrl_out_read_pos = 0;
   assign ctrl_in_read_pos  = 0;
@@ -291,40 +287,39 @@ module peripheral_dma_top_bb #(
     end
   end
 
-  assign bb_cab_o = 1'b0;
   always @(*) begin
-    if (bb_arb == bb_arb_target) begin
+    if (nxt_bb_arb == bb_arb_target) begin
       bb_addr_o        = bb_target_addr_o;
       bb_din_o         = bb_target_din_o;
       bb_en_o          = bb_target_en_o;
       bb_we_o          = bb_target_we_o;
       bb_target_dout_i = bb_dout_i;
-      bb_req_dout_i    = 32'hx;
-      bb_res_dout_i    = 32'hx;
-    end else if (bb_arb == bb_arb_resp) begin
+      bb_req_dout_i    = {DATA_WIDTH{1'b0}};
+      bb_res_dout_i    = {DATA_WIDTH{1'b0}};
+    end else if (nxt_bb_arb == bb_arb_resp) begin
       bb_addr_o        = bb_res_addr_o;
       bb_din_o         = bb_res_din_o;
       bb_en_o          = bb_res_en_o;
       bb_we_o          = bb_res_we_o;
       bb_res_dout_i    = bb_dout_i;
-      bb_req_dout_i    = 32'hx;
-      bb_target_dout_i = 32'hx;
-    end else if (bb_arb == bb_arb_req) begin
+      bb_req_dout_i    = {DATA_WIDTH{1'b0}};
+      bb_target_dout_i = {DATA_WIDTH{1'b0}};
+    end else if (nxt_bb_arb == bb_arb_req) begin
       bb_addr_o        = bb_req_addr_o;
       bb_din_o         = bb_req_din_o;
       bb_en_o          = bb_req_en_o;
       bb_we_o          = bb_req_we_o;
       bb_req_dout_i    = bb_dout_i;
-      bb_res_dout_i    = 32'hx;
-      bb_target_dout_i = 32'hx;
+      bb_res_dout_i    = {DATA_WIDTH{1'b0}};
+      bb_target_dout_i = {DATA_WIDTH{1'b0}};
     end else begin
-      bb_addr_o        = 32'h0;
-      bb_din_o         = 32'h0;
+      bb_addr_o        = {ADDR_WIDTH{1'b0}};
+      bb_din_o         = {DATA_WIDTH{1'b0}};
       bb_en_o          = 1'b0;
       bb_we_o          = 1'b0;
-      bb_req_dout_i    = 32'hx;
-      bb_res_dout_i    = 32'hx;
-      bb_target_dout_i = 32'hx;
+      bb_req_dout_i    = {DATA_WIDTH{1'b0}};
+      bb_res_dout_i    = {DATA_WIDTH{1'b0}};
+      bb_target_dout_i = {DATA_WIDTH{1'b0}};
     end
   end
 endmodule

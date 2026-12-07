@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Scoreboard Class                                  //
+//              openMSP430 BackBone Bus Interface                             //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -39,30 +40,48 @@
 
 class peripheral_scoreboard;
   int compare_cnt;
+  int errors;
+  logic [15:0] golden [0:3];
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard);
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    compare_cnt = 0;
+    errors      = 0;
+    for (int i = 0; i < 4; i++) golden[i] = '0;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction tr;
     forever begin
-      // Transaction method instantiation
-      peripheral_transaction transaction;
-
-      // Create transaction method
-      transaction = new();
-
-      monitor_to_scoreboard.get(transaction);
-
-      if (transaction.dout !== transaction.din) begin
-        $display("Dis-Matched: Read = 0x%04x; Expected = 0x%04x", transaction.dout, transaction.din);
-      end else begin
-        $display("Matched: Read = 0x%04x; Expected = 0x%04x", transaction.dout, transaction.din);
+      monitor_to_scoreboard.get(tr);
+      begin
+        string msg;
+        bit selected;
+        logic [1:0] idx;
+        selected = (tr.addr[BB_ADDR_WIDTH-1:2] == BB_BASE_ADDR[14:3]);
+        idx      = tr.addr[1:0];
+        if (tr.is_write) begin
+          if (tr.rdata !== 16'h0000) begin
+            msg = $sformatf("BB write at %h drove non-zero per_dout=%h", tr.addr, tr.rdata);
+            errors++;
+            $fatal(1, "%s", msg);
+          end
+          if (selected) begin
+            if (tr.strb[0]) golden[idx][ 7:0] = tr.wdata[ 7:0];
+            if (tr.strb[1]) golden[idx][15:8] = tr.wdata[15:8];
+          end
+        end else begin
+          logic [15:0] exp_val;
+          exp_val = selected ? golden[idx] : 16'h0000;
+          if (tr.rdata !== exp_val) begin
+            msg = $sformatf("BB read mismatch at %h: got %h expected %h", tr.addr, tr.rdata, exp_val);
+            errors++;
+            $fatal(1, "%s", msg);
+          end
+        end
+        compare_cnt++;
       end
-      compare_cnt++;
     end
   endtask
 endclass

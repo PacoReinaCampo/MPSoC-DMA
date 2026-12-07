@@ -9,8 +9,9 @@
 //                  |_|                                                       //
 //                                                                            //
 //                                                                            //
-//              Peripheral-NTM for MPSoC                                      //
-//              Neural Turing Machine for MPSoC                               //
+//              MPSoC-NoC Verification Template                               //
+//              Classes BFM Monitor Class                                     //
+//              TileLink TL-UL Bus Interface                                  //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2022-2025 by the author(s)
@@ -38,82 +39,38 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 class peripheral_monitor;
-  // Interface instantiation
   virtual peripheral_design_if vif;
+  mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  mailbox monitor_to_scoreboard;
-
-  // Constructor
-  function new(mailbox monitor_to_scoreboard, virtual peripheral_design_if vif);
-    this.vif = vif;
-
+  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
     this.monitor_to_scoreboard = monitor_to_scoreboard;
+    this.vif = vif;
   endfunction
 
-  task run;
+  task run();
+    peripheral_transaction obs;
     forever begin
-      // Transaction method instantiation
-      peripheral_transaction monitor_transaction;
-
-      // Create transaction method
-      monitor_transaction = new();
-
-      // Operate in a synchronous manner
-      @(posedge vif.aclk);
-
-      // Address Phase
-      monitor_transaction.awid    = vif.awid;
-      monitor_transaction.awadr   = vif.awadr;
-      monitor_transaction.awvalid = vif.awvalid;
-      monitor_transaction.awlen   = vif.awlen;
-      monitor_transaction.awsize  = vif.awsize;
-      monitor_transaction.awburst = vif.awburst;
-      monitor_transaction.awlock  = vif.awlock;
-      monitor_transaction.awcache = vif.awcache;
-      monitor_transaction.awprot  = vif.awprot;
-      @(posedge vif.awready);
-
-      // Data Phase
-      monitor_transaction.awvalid = vif.awvalid;
-      monitor_transaction.awadr   = vif.awadr;
-      monitor_transaction.wid     = vif.wid;
-      monitor_transaction.wvalid  = vif.wvalid;
-      monitor_transaction.wrdata  = vif.wrdata;
-      monitor_transaction.wstrb   = vif.wstrb;
-      monitor_transaction.wlast   = vif.wlast;
-      @(posedge vif.wready);
-
-      // Response Phase
-      monitor_transaction.wid    = vif.wid;
-      monitor_transaction.wvalid = vif.wvalid;
-      monitor_transaction.wrdata = vif.wrdata;
-      monitor_transaction.wstrb  = vif.wstrb;
-      monitor_transaction.wlast  = vif.wlast;
-
-      // Address Phase
-      monitor_transaction.arid    = vif.arid;
-      monitor_transaction.araddr  = vif.awadr;
-      monitor_transaction.arvalid = vif.arvalid;
-      monitor_transaction.arlen   = vif.arlen;
-      monitor_transaction.arsize  = vif.arsize;
-      monitor_transaction.arlock  = vif.arlock;
-      monitor_transaction.arcache = vif.arcache;
-      monitor_transaction.arprot  = vif.arprot;
-      monitor_transaction.rready  = vif.rready;
-      @(posedge vif.arready);
-
-      // Data Phase
-      monitor_transaction.arvalid = vif.arvalid;
-      monitor_transaction.rready  = vif.rready;
-      @(posedge vif.rvalid);
-
-      monitor_transaction.rready = vif.rready;
-      monitor_transaction.rdata  = vif.rdata;
-      @(negedge vif.rvalid);
-
-      monitor_transaction.araddr = vif.araddr;
-
-      monitor_to_scoreboard.put(monitor_transaction);
+      @(posedge vif.clk);
+      if (vif.rst_n && vif.a_valid && vif.a_ready) begin
+        logic [31:0] cap_addr;
+        logic        cap_write;
+        logic [ 3:0] cap_mask;
+        logic [31:0] cap_data;
+        cap_addr  = vif.a_address;
+        cap_write = (vif.a_opcode != TL_A_GET);
+        cap_mask  = vif.a_mask;
+        cap_data  = vif.a_data;
+        @(posedge vif.clk);
+        while (!(vif.d_valid && vif.d_ready)) @(posedge vif.clk);
+        obs = new();
+        obs.addr     = cap_addr;
+        obs.is_write = cap_write;
+        obs.strb     = cap_mask;
+        obs.wdata    = cap_data;
+        obs.rdata    = vif.d_data;
+        obs.err      = vif.d_denied;
+        monitor_to_scoreboard.put(obs);
+      end
     end
   endtask
 endclass

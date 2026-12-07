@@ -11,7 +11,7 @@
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
 --              Direct Access Memory Interface                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              TileLink UL Bus Interface                                     --
 --                                                                            --
 --------------------------------------------------------------------------------
 
@@ -37,6 +37,7 @@
 --
 --------------------------------------------------------------------------------
 -- Author(s):
+--   Michael Tempelmeier <michael.tempelmeier@tum.de>
 --   Stefan Wallentowitz <stefan@wallentowitz.de>
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
@@ -47,22 +48,27 @@ use ieee.math_real.all;
 
 use work.vhdl_pkg.all;
 use work.peripheral_dma_pkg.all;
+use work.peripheral_tl_pkg.all;
 
-entity peripheral_dma_initiator_tl_nocres is
+entity peripheral_dma_initiator_nocres_tl is
   generic (
-    ADDR_WIDTH             : integer := 64;
-    DATA_WIDTH             : integer := 64;
-    FLIT_WIDTH             : integer := FLIT_WIDTH;
+    ADDR_WIDTH : integer := 32;
+    DATA_WIDTH : integer := 32;
+
+    FLIT_WIDTH : integer := 34;
+
     TABLE_ENTRIES          : integer := 4;
     TABLE_ENTRIES_PTRWIDTH : integer := integer(log2(real(4)));
-    NOC_PACKET_SIZE        : integer := 16;
-    STATE_WIDTH            : integer := 2;
 
-    STATE_IDLE     : std_logic_vector(1 downto 0) := "00";
-    STATE_GET_ADDR : std_logic_vector(1 downto 0) := "01";
-    STATE_DATA     : std_logic_vector(1 downto 0) := "10";
-    STATE_GET_SIZE : std_logic_vector(1 downto 0) := "11"
-    );
+    NOC_PACKET_SIZE : integer := 16;
+
+    STATE_WIDTH    : integer                      := 3;
+    STATE_IDLE     : std_logic_vector(2 downto 0) := "000";
+    STATE_GET_ADDR : std_logic_vector(2 downto 0) := "001";
+    STATE_DATA_A   : std_logic_vector(2 downto 0) := "010";
+    STATE_GET_SIZE : std_logic_vector(2 downto 0) := "011";
+    STATE_DATA_D   : std_logic_vector(2 downto 0) := "100"
+  );
   port (
     clk : in std_logic;
     rst : in std_logic;
@@ -71,24 +77,36 @@ entity peripheral_dma_initiator_tl_nocres is
     noc_in_valid : in  std_logic;
     noc_in_ready : out std_logic;
 
-    -- Wishbone interface for L2R data fetch
-    biu_hready    : in  std_logic;
-    biu_hmastlock : out std_logic;
-    biu_hsel      : out std_logic;
-    biu_hwrite    : out std_logic;
-    biu_hrdata    : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    biu_hwdata    : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    biu_haddr     : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    biu_hburst    : out std_logic_vector(2 downto 0);
-    biu_htrans    : out std_logic_vector(1 downto 0);
-    biu_hprot     : out std_logic_vector(3 downto 0);
+    -- TileLink UL Channel A (Write Master Request)
+    tl_a_opcode  : out std_logic_vector(2 downto 0);
+    tl_a_param   : out std_logic_vector(2 downto 0);
+    tl_a_size    : out std_logic_vector(TL_SZW-1 downto 0);
+    tl_a_source  : out std_logic_vector(TL_SRCW-1 downto 0);
+    tl_a_address : out std_logic_vector(ADDR_WIDTH-1 downto 0);
+    tl_a_mask    : out std_logic_vector(TL_DBW-1 downto 0);
+    tl_a_data    : out std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_a_corrupt : out std_logic;
+    tl_a_valid   : out std_logic;
+    tl_a_ready   : in  std_logic;
+
+    -- TileLink UL Channel D (Write Master Response)
+    tl_d_opcode  : in  std_logic_vector(2 downto 0);
+    tl_d_param   : in  std_logic_vector(2 downto 0);
+    tl_d_size    : in  std_logic_vector(TL_SZW-1 downto 0);
+    tl_d_source  : in  std_logic_vector(TL_SRCW-1 downto 0);
+    tl_d_sink    : in  std_logic;
+    tl_d_denied  : in  std_logic;
+    tl_d_data    : in  std_logic_vector(DATA_WIDTH-1 downto 0);
+    tl_d_corrupt : in  std_logic;
+    tl_d_valid   : in  std_logic;
+    tl_d_ready   : out std_logic;
 
     ctrl_done_pos : out std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
     ctrl_done_en  : out std_logic
-    );
-end peripheral_dma_initiator_tl_nocres;
+  );
+end peripheral_dma_initiator_nocres_tl;
 
-architecture rtl of peripheral_dma_initiator_tl_nocres is
+architecture rtl of peripheral_dma_initiator_nocres_tl is
 
   ------------------------------------------------------------------------------
   -- Components
@@ -97,36 +115,32 @@ architecture rtl of peripheral_dma_initiator_tl_nocres is
   component peripheral_dma_packet_buffer
     generic (
       DATA_WIDTH : integer := 32;
-      FLIT_WIDTH : integer := 34;
       FIFO_DEPTH : integer := 16;
-      SIZE_WIDTH : integer := integer(log2(real(17)));
-
-      READY : std_logic := '0';
-      BUSY  : std_logic := '1'
-      );
+      SIZE_WIDTH : integer := integer(ceil(log2(real(FIFO_DEPTH+1))));
+      READY      : std_logic := '0';
+      BUSY       : std_logic := '1'
+    );
     port (
-      -- inputs
       clk : in std_logic;
       rst : in std_logic;
 
-      in_flit  : in  std_logic_vector(FLIT_WIDTH-1 downto 0);
+      in_flit  : in  std_logic_vector(DATA_WIDTH+1 downto 0);
       in_valid : in  std_logic;
       in_ready : out std_logic;
 
-      out_flit  : out std_logic_vector(FLIT_WIDTH-1 downto 0);
+      out_flit  : out std_logic_vector(DATA_WIDTH+1 downto 0);
       out_valid : out std_logic;
       out_ready : in  std_logic;
 
       out_size : out std_logic_vector(SIZE_WIDTH-1 downto 0)
-      );
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
 
-  -- State registers and next state logic
-  signal state                       : std_logic_vector(1 downto 0);
+  signal state                       : std_logic_vector(STATE_WIDTH-1 downto 0);
   signal nxt_state                   : std_logic_vector(STATE_WIDTH-1 downto 0);
   signal resp_address                : std_logic_vector(ADDR_WIDTH-1 downto 0);
   signal nxt_resp_address            : std_logic_vector(ADDR_WIDTH-1 downto 0);
@@ -135,9 +149,6 @@ architecture rtl of peripheral_dma_initiator_tl_nocres is
   signal resp_id                     : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
   signal nxt_resp_id                 : std_logic_vector(TABLE_ENTRIES_PTRWIDTH-1 downto 0);
 
-  -- There is a buffer between the NoC input and the wishbone
-  -- handling by the state machine. Those are the connection signals
-  -- from buffer to wishbone
   signal buf_flit  : std_logic_vector(FLIT_WIDTH-1 downto 0);
   signal buf_valid : std_logic;
   signal buf_ready : std_logic;
@@ -149,94 +160,96 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
 
-  packet_buffer : peripheral_dma_packet_buffer
+  -- Input buffer that stores flits until we have one complete packet
+  dma_packet_buffer : peripheral_dma_packet_buffer
     generic map (
       FIFO_DEPTH => NOC_PACKET_SIZE
-      )
+    )
     port map (
-      -- Outputs
-      in_ready  => noc_in_ready,                        -- Templated
-      out_flit  => buf_flit(FLIT_WIDTH-1 downto 0),     -- Templated
-      out_valid => buf_valid,                           -- Templated
-      out_size  => open,
-      -- Templated
-      -- Inputs
-      clk       => clk,
-      rst       => rst,
-      in_flit   => noc_in_flit(FLIT_WIDTH-1 downto 0),  -- Templated
-      in_valid  => noc_in_valid,                        -- Templated
-      out_ready => buf_ready                            -- Templated
-      );
+      clk => clk,
+      rst => rst,
+
+      -- Out
+      out_flit  => buf_flit(FLIT_WIDTH-1 downto 0),
+      out_valid => buf_valid,
+      out_ready => buf_ready,
+
+      -- In
+      in_flit  => noc_in_flit(FLIT_WIDTH-1 downto 0),
+      in_valid => noc_in_valid,
+      in_ready => noc_in_ready,
+
+      out_size => open
+    );
 
   -- Is this the last flit of a packet?
   buf_last_flit <= to_stdlogic(buf_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB) = FLIT_TYPE_LAST) or
                    to_stdlogic(buf_flit(FLIT_TYPE_MSB downto FLIT_TYPE_LSB) = FLIT_TYPE_SINGLE);
 
-  biu_haddr <= resp_address;           -- alias
+  -- TileLink UL Channel A static fields (PutFullData request)
+  tl_a_opcode  <= TL_A_PUT_FULL_DATA;
+  tl_a_param   <= "000";
+  tl_a_size    <= TL_SIZE_WORD;
+  tl_a_source  <= X"01";
+  tl_a_address <= resp_address;
+  tl_a_mask    <= "1111";
+  tl_a_data    <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
+  tl_a_corrupt <= '0';
 
-  biu_hwdata <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
-
-  -- We only do word transfers
-  biu_hprot <= X"f";
-
-  -- Next state, wishbone combinatorial signals and counting
-  processing_0 : process (state)
+  -- Next state, counting, control signals
+  processing_0 : process (state, resp_id, resp_address, last_packet_of_response, buf_flit, buf_valid, buf_last_flit, tl_a_ready, tl_d_valid)
   begin
-    -- Signal defaults
-    biu_hsel      <= '0';
-    biu_hmastlock <= '0';
-    biu_hwrite    <= '0';
-    biu_htrans    <= "00";
-    biu_hburst    <= "000";
-
-    ctrl_done_en  <= '0';
-    ctrl_done_pos <= (others => '0');
-
-    -- Default values are old values
     nxt_resp_id                 <= resp_id;
     nxt_resp_address            <= resp_address;
     nxt_last_packet_of_response <= last_packet_of_response;
-
-    buf_ready <= '0';
+    tl_a_valid                  <= '0';
+    tl_d_ready                  <= '0';
+    ctrl_done_en                <= '0';
+    ctrl_done_pos               <= (others => '0');
+    buf_ready                   <= '0';
 
     case (state) is
-      when "00" =>
-        buf_ready <= '1';
+      when "000" =>
+        buf_ready                   <= '1';
+        nxt_resp_id                 <= buf_flit(PACKET_ID_LSB+TABLE_ENTRIES_PTRWIDTH-1 downto PACKET_ID_LSB);
+        nxt_last_packet_of_response <= buf_flit(PACKET_RESP_LAST);
         if (buf_valid = '1') then
-          nxt_resp_id                 <= buf_flit(PACKET_ID_MSB downto PACKET_ID_LSB);
-          nxt_last_packet_of_response <= buf_flit(PACKET_RESP_LAST);
           if (buf_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB) = PACKET_TYPE_L2R_RESP) then
-            nxt_state     <= STATE_IDLE;
             ctrl_done_en  <= '1';
-            ctrl_done_pos <= nxt_resp_id;
+            ctrl_done_pos <= buf_flit(PACKET_ID_LSB+TABLE_ENTRIES_PTRWIDTH-1 downto PACKET_ID_LSB);
+            nxt_state     <= STATE_IDLE;
           elsif (buf_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB) = PACKET_TYPE_R2L_RESP) then
             nxt_state <= STATE_GET_SIZE;
-          else                          -- now we have a problem...
-            -- must not happen
+          else
             nxt_state <= STATE_IDLE;
           end if;
-        else                            -- if (buf_valid)
+        else
           nxt_state <= STATE_IDLE;
         end if;
-      when "11" =>
+      when "011" =>
         buf_ready <= '1';
         nxt_state <= STATE_GET_ADDR;
-      when "01" =>
+      when "001" =>
         buf_ready        <= '1';
         nxt_resp_address <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
-        nxt_state        <= STATE_DATA;
-      when "10" =>
-        if (buf_last_flit = '1') then
-          biu_hburst <= "111";
+        if (buf_valid = '1') then
+          nxt_state <= STATE_DATA_A;
         else
-          biu_hburst <= "010";
+          nxt_state <= STATE_GET_ADDR;
         end if;
-        biu_htrans    <= "00";
-        biu_hmastlock <= '1';
-        biu_hsel      <= '1';
-        biu_hwrite    <= '1';
-        if (biu_hready = '1') then
-          nxt_resp_address <= std_logic_vector(unsigned(resp_address)+to_unsigned(4, ADDR_WIDTH));
+      when "010" =>
+        -- TileLink Channel A PutFullData request
+        tl_a_valid <= '1';
+        if (tl_a_ready = '1') then
+          nxt_state <= STATE_DATA_D;
+        else
+          nxt_state <= STATE_DATA_A;
+        end if;
+      when "100" =>
+        -- TileLink Channel D AccessAck response
+        tl_d_ready <= '1';
+        if (tl_d_valid = '1') then
+          nxt_resp_address <= std_logic_vector(unsigned(resp_address) + to_unsigned(4, ADDR_WIDTH));
           buf_ready        <= '1';
           if (buf_last_flit = '1') then
             nxt_state <= STATE_IDLE;
@@ -245,11 +258,11 @@ begin
               ctrl_done_pos <= resp_id;
             end if;
           else
-            nxt_state <= STATE_DATA;
+            nxt_state <= STATE_DATA_A;
           end if;
         else
           buf_ready <= '0';
-          nxt_state <= STATE_DATA;
+          nxt_state <= STATE_DATA_D;
         end if;
       when others =>
         nxt_state <= STATE_IDLE;

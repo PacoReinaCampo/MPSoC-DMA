@@ -213,16 +213,28 @@ module peripheral_dma_initiator_req_bb #(
       WB_REQ_DATA: begin
         // We get data from the bus
 
-        // Signal cycle and strobe. We do bursts, but don't insert
-        // wait states, so both of them are always equal.
+        // Signal enable
         bb_req_en_o      = 1'b1;
 
         // The address is the base address plus the counter
         // Counter counts words, not bytes
         bb_req_addr_o    = req_laddr + (bb_req_count << 2);
 
-        // ..otherwise we still wait for the acknowledgement
-        nxt_bb_req_state = WB_REQ_DATA;
+        // increment word counter
+        nxt_bb_req_count = bb_req_count + 1;
+        // signal push to data fifo
+        data_fifo_push   = 1'b1;
+
+        if (bb_req_count == req_size - 1) begin
+          // This was the last word
+          nxt_bb_req_state = WB_REQ_IDLE;
+        end else if (data_fifo_ready) begin
+          // when FIFO can still get data, we stay here
+          nxt_bb_req_state = WB_REQ_DATA;
+        end else begin
+          // .. otherwise we wait for FIFO to become ready
+          nxt_bb_req_state = WB_REQ_WAIT;
+        end
       end
       WB_REQ_WAIT: begin
         // Waiting for FIFO to accept new data

@@ -309,11 +309,19 @@ module peripheral_dma_target_bb #(
         end
       end
       STATE_L2R_DATA: begin
-        bb_en_o   = 1'b1;
-        bb_we_o   = 1'b1;
-
-        buf_ready = 1'b0;
-        nxt_state = STATE_L2R_DATA;
+        bb_en_o     = 1'b1;
+        bb_we_o     = 1'b1;
+        nxt_address = address + 4;
+        buf_ready   = 1'b1;
+        if (buf_last_flit) begin
+          if (end_of_request) begin
+            nxt_state = STATE_L2R_SENDRESP;
+          end else begin
+            nxt_state = STATE_IDLE;
+          end
+        end else begin
+          nxt_state = STATE_L2R_DATA;
+        end
       end  // case: STATE_L2R_DATA
       STATE_L2R_SENDRESP: begin
         noc_out_valid                                   = 1'b1;
@@ -428,25 +436,30 @@ module peripheral_dma_target_bb #(
           bb_en_o        = 1'b0;
 
           data_fifo_push = 1'b0;
-          if (data_fifo_ready) begin
+          if (data_fifo_ready & (bb_resp_count <= resp_wsize)) begin
             nxt_bb_waiting = 1'b0;
           end else begin
             nxt_bb_waiting = 1'b1;
           end
         end else begin  // not bb_waiting
-          // Signal cycle and strobe. We do bursts, but don't insert
-          // wait states, so both of them are always equal.
-          if ((noc_resp_packet_wcount == noc_resp_packet_wsize) & noc_out_valid & noc_out_ready) begin
-            bb_en_o = 1'b0;
+          // Signal enable
+          if (((noc_resp_packet_wcount == noc_resp_packet_wsize) & noc_out_valid & noc_out_ready) | (bb_resp_count > resp_wsize)) begin
+            bb_en_o           = 1'b0;
+            nxt_bb_resp_count = bb_resp_count;
+            nxt_address       = address;
+            data_fifo_push    = 1'b0;
+            nxt_bb_waiting    = 1'b0;
           end else begin
             bb_en_o = 1'b1;
+            if (~data_fifo_ready | (bb_resp_count == resp_wsize)) begin
+              nxt_bb_waiting = 1'b1;
+            end else begin
+              nxt_bb_waiting = 1'b0;
+            end
+            nxt_bb_resp_count = bb_resp_count + 1;
+            nxt_address       = address + 4;
+            data_fifo_push    = 1'b1;
           end
-          // TO-DO: why not generate address from the base address + counter<<2?
-          // ..otherwise we still wait for the acknowledgement
-          nxt_bb_resp_count = bb_resp_count;
-          nxt_address       = address;
-          data_fifo_push    = 1'b0;
-          nxt_bb_waiting    = 1'b0;
         end
       end
       default: begin

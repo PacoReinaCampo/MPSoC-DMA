@@ -76,12 +76,12 @@ architecture rtl of peripheral_arbiter_rr is
   function reduce_nor (
     reduce_nor_in : std_logic_vector
     ) return std_logic is
-    variable reduce_nor_out : std_logic := '0';
+    variable reduce_or_out : std_logic := '0';
   begin
     for i in reduce_nor_in'range loop
-      reduce_nor_out := reduce_nor_out nor reduce_nor_in(i);
+      reduce_or_out := reduce_or_out or reduce_nor_in(i);
     end loop;
-    return reduce_nor_out;
+    return not reduce_or_out;
   end reduce_nor;
 
 begin
@@ -89,27 +89,29 @@ begin
   -- Module Body
   ------------------------------------------------------------------------------
   processing_0 : process (gnt)
+    variable mask_v : M_N_N;
   begin
     for i in 0 to N - 1 loop
       -- Initialize mask as 0
-      mask(i) <= (others => '0');
+      mask_v(i) := (others => '0');
       if (i > 0) then
         -- For i=N:1 the next right is i-1
-        mask(i)(i-1) <= not gnt(i-1);
+        mask_v(i)(i-1) := not gnt(i-1);
       else
         -- For i=0 the next right is N-1
-        mask(i)(N-1) <= not gnt(N-1);
+        mask_v(i)(N-1) := not gnt(N-1);
       end if;
       for j in 2 to N - 1 loop
         if (i-j >= 0) then
-          mask(i)(i-j) <= mask(i)(i-j+1) and not gnt(i-j);
+          mask_v(i)(i-j) := mask_v(i)(i-j+1) and not gnt(i-j);
         elsif (i-j+1 >= 0) then
-          mask(i)(i-j+N) <= mask(i)(i-j+1) and not gnt(i-j+N);
+          mask_v(i)(i-j+N) := mask_v(i)(i-j+1) and not gnt(i-j+N);
         else
-          mask(i)(i-j+N) <= mask(i)(i-j+N+1) and not gnt(i-j+N);
+          mask_v(i)(i-j+N) := mask_v(i)(i-j+N+1) and not gnt(i-j+N);
         end if;
       end loop;
     end loop;
+    mask <= mask_v;
   end process;
 
   -- Calculate the nxt_gnt

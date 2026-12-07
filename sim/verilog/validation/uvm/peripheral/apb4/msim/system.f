@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -42,10 +42,22 @@
 ##                                                                               ##
 ###################################################################################
 
++define+UVM_NO_DPI
 +incdir+../../../../../../../validation/uvm/src
-
-../../../../../../../rtl/verilog/code/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-../../../../../../../validation/uvm/library/peripheral/apb4/peripheral_uvm_testbench.sv
-
++incdir+../../../../../../../validation/uvm/library/peripheral/apb4
+../../../../../../../validation/uvm/src/uvm_pkg.sv
+../../../../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv
+../../../../../../../rtl/verilog/code/pkg/peripheral/apb4/peripheral_apb4_pkg.sv
+../../../../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv
+../../../../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv
+../../../../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_interface_apb4.sv
+../../../../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_req_apb4.sv
+../../../../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_nocres_apb4.sv
+../../../../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_apb4.sv
+../../../../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_target_apb4.sv
+../../../../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_top_apb4.sv
+../../../../../../../validation/uvm/application/peripheral/apb4/peripheral_dma_dut.sv
 ../../../../../../../validation/uvm/application/peripheral/apb4/peripheral_design.sv
+../../../../../../../validation/uvm/library/peripheral/apb4/peripheral_testbench.sv

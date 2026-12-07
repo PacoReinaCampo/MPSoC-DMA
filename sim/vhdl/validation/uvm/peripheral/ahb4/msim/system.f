@@ -16,7 +16,7 @@
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2015-2016 by the author(s)                                      ##
+## Copyright (c) 2015-2025 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -42,10 +42,10 @@
 ##                                                                               ##
 ###################################################################################
 
++define+UVM_NO_DPI
 +incdir+../../../../../../../validation/uvm/src
-
-../../../../../../../rtl/verilog/code/pkg/peripheral/axi4/peripheral_axi4_pkg.sv
-
-../../../../../../../validation/uvm/library/peripheral/ahb4/peripheral_uvm_testbench.sv
-
++incdir+../../../../../../../validation/uvm/library/peripheral/ahb4
+../../../../../../../validation/uvm/src/uvm_pkg.sv
+../../../../../../../rtl/verilog/code/pkg/peripheral/ahb4/peripheral_ahb4_pkg.sv
 ../../../../../../../validation/uvm/application/peripheral/ahb4/peripheral_design.sv
+../../../../../../../validation/uvm/library/peripheral/ahb4/peripheral_testbench.sv
