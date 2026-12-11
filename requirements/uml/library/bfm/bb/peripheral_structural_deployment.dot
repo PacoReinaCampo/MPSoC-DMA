@@ -1,22 +1,33 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "BB_Deployment_diagram" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.38, ranksep=0.55, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="BB UART | Deployment diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.14,0.10"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_workstation { label="«device» Engineering workstation"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  subgraph cluster_runtime { label="«executionEnvironment» Python 3 / MATLAB / HDL simulator"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  model [label="«artifact»\nperipheral_design_bb.py\nperipheral_design.py", shape="note"];
+  mat [label="«artifact»\nperipheral_uart_bb.m\nperipheral_design.m", shape="note"];
+  hdl [label="«artifact»\nperipheral_uart_bb.sv OR .vhd", shape="note"];
+  tests [label="«artifact»\nReference tests / HDL testbench", shape="note"];
+  }
+  }
+  subgraph cluster_target { label="«device» FPGA / ASIC target (conceptual)"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  subgraph cluster_soc { label="«executionEnvironment» SoC fabric"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  cpu [label="«device»\nProcessor / bus master", shape="box3d"];
+  fabric [label="«device»\nopenMSP430 BackBone interconnect", shape="box3d"];
+  uart [label="«device»\nUART peripheral instance\nbase = 0x00000180", shape="box3d"];
+  clock [label="«device»\nClock / reset network", shape="box3d"];
+  }
+  }
+  peer [label="«device»\nExternal serial peer", shape="box3d"];
+  cpu -> fabric [label="BB transactions", dir="both"];
+  fabric -> uart [label="16-bit data / 14-bit word", dir="both"];
+  clock -> uart [label="MCLK / PUC_RST (high)"];
+  uart -> cpu [label="IRQ", constraint="false"];
+  uart -> peer [label="digital TX / RX", dir="both"];
+  hdl -> uart [label="«deploy»\nvia synthesis and implementation", style="dashed", arrowhead="open"];
+  tests -> model [label="«verify»", style="dashed"];
+  tests -> mat [label="«verify»", style="dashed"];
+  tests -> hdl [label="«verify»", style="dashed"];
+  note [label="Deployment is proposed, not evidence of synthesis or physical validation.\nExternal electrical transceiver is optional and outside the UART model.", shape="note", fillcolor="#FFF8E7", color="#B59B59"];
+  uart -> note [style="dashed", arrowhead="none"];
 }

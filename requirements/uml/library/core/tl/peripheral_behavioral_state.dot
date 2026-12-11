@@ -1,47 +1,58 @@
-digraph behavioral_state_tl {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-  
-  // Estados
-  IDLE [label="IDLE"];
-  REQUEST [label="REQUEST"];
-  ADDRESS_PHASE [label="ADDRESS\nPHASE"];
-  DATA_PHASE [label="DATA\nPHASE"];
-  RESPONSE [label="RESPONSE"];
-  ERROR [label="ERROR"];
-
-  // Transiciones
-  IDLE -> REQUEST [label="Request\nFrom CPU"];
-  REQUEST -> ADDRESS_PHASE [label="Address\nPhase"];
-  ADDRESS_PHASE -> DATA_PHASE [label="Address\nAcknowledge"];
-  ADDRESS_PHASE -> ERROR [label="Address\nError"];
-  DATA_PHASE -> RESPONSE [label="Data\nAcknowledge"];
-  DATA_PHASE -> ERROR [label="Data\nError"];
-  RESPONSE -> IDLE [label="Reset"];
-  ERROR -> IDLE [label="Reset"];
-  
-  // Subestados de la fase de dirección
-  subgraph cluster_address_phase {
-    label = " ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ADDRESS [label="WAIT"];
-    ADDRESS_REQUEST [label="ADDRESS\nREQUEST"];
-    WAIT_ADDRESS -> ADDRESS_REQUEST [label="Start"];
-    ADDRESS_REQUEST -> ADDRESS_PHASE [label="Address\nRequest"];
-    ADDRESS_PHASE -> WAIT_ADDRESS [label="Reset"];
+digraph "TL_DMA_State_machine_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="TL DMA | State machine diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_eng { label="DMA engine"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  idle [label="IDLE / BUSY=0"];
+  check [label="VALIDATE"];
+  ready [label="BEAT_BOUNDARY"];
+  r [label="READ_REQUEST / WAIT"];
+  w [label="WRITE_REQUEST / WAIT"];
+  commit [label="COMMIT / REMAIN -= 4"];
+  done [label="DONE / BUSY=0"];
+  err [label="ERROR / BUSY=0"];
+  ab [label="ABORTED / BUSY=0"];
+  idle -> check [label="START"];
+  check -> ready [label="valid / snapshot; BUSY=1"];
+  check -> err [label="invalid / CONFIG"];
+  ready -> ab [label="ABORT pending"];
+  ready -> r [label="no ABORT / issue read"];
+  r -> r [label="request/response pending"];
+  r -> w [label="read OK / buffer word"];
+  r -> err [label="read error"];
+  w -> w [label="request/response pending"];
+  w -> err [label="write error"];
+  w -> commit [label="write success"];
+  commit -> ab [label="ABORT pending"];
+  commit -> done [label="no ABORT & REMAIN=0"];
+  commit -> ready [label="no ABORT & REMAIN>0"];
+  done -> idle [label="latch DONE event"];
+  err -> idle [label="latch ERROR event"];
+  ab -> idle [label="latch ABORTED event"];
   }
-
-  // Subestados de la fase de datos
-  subgraph cluster_data_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_DATA [label="WAIT"];
-    DATA_REQUEST [label="DATA\nREQUEST"];
-    WAIT_DATA -> DATA_REQUEST [label="Start"];
-    DATA_REQUEST -> DATA_PHASE [label="Data\nRequest"];
-    DATA_PHASE -> WAIT_DATA [label="Reset"];
+  subgraph cluster_bus { label="TileLink TL-UL configuration target"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  bIdle [label="Idle"];
+  bExecute [label="Execute"];
+  bRespond [label="Respond"];
+  bIdle -> bExecute [label="A_VALID & A_READY"];
+  bExecute -> bRespond [label="Get or Put; validate size/mask/opcode"];
+  bRespond -> bRespond [label="D_VALID & !D_READY"];
+  bRespond -> bIdle [label="D handshake; source preserved"];
   }
+  subgraph cluster_data { label="Data initiator: TileLink TL-UL"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  mIdle [label="Idle"];
+  mA [label="A"];
+  mD [label="D"];
+  mIdle -> mA [label="Get or PutFullData command"];
+  mA -> mA [label="A_VALID & !A_READY; hold payload"];
+  mA -> mD [label="A handshake"];
+  mD -> mD [label="wait D_VALID; D_READY when able"];
+  mD -> mIdle [label="D handshake; check opcode/source/denied/corrupt"];
+  }
+  reset [label="Reset returns both machines to IDLE. System reset must quiesce the data fabric; reset is not a transaction cancellation. ABORT drains current beat.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  reset -> idle [label="", style="dashed", arrowhead="none", constraint="false"];
+  irq [label="Sticky terminal events are independent of BUSY; W1C clears only selected bits, simultaneous new event wins.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  irq -> done [label="", style="dashed", arrowhead="none", constraint="false"];
+  scope [label="TL-UL single beat, one outstanding per port, no coherence/atomics. Get, PutFullData, PutPartialData on configuration port.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  scope -> bIdle [label="", style="dashed", arrowhead="none", constraint="false"];
 }

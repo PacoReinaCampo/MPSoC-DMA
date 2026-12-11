@@ -1,76 +1,59 @@
-digraph behavioral_state_bb {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-  
-  // Estados
-  IDLE [label="IDLE"];
-  ADDRESS [label="ADDRESS"];
-  WRITE [label="WRITE"];
-  READ [label="READ"];
-  RESPONSE [label="RESPONSE"];
-  ERROR [label="ERROR"];
-
-  // Transiciones
-  IDLE -> ADDRESS [label="Address\nRequest"];
-  ADDRESS -> WRITE [label="Write\nRequest"];
-  ADDRESS -> READ [label="Read\nRequest"];
-  ADDRESS -> RESPONSE [label="Address\nAcknowledge"];
-  ADDRESS -> ERROR [label="Address\nError"];
-  WRITE -> RESPONSE [label="Write\nAcknowledge"];
-  WRITE -> ERROR [label="Write\nError"];
-  READ -> RESPONSE [label="Read\nResponse"];
-  READ -> ERROR [label="Read\nError"];
-  RESPONSE -> IDLE [label="Reset"];
-  ERROR -> IDLE [label="Reset"];
-  
-  // Subestados para la fase de respuesta
-  subgraph cluster_response {
-    label = " RESPONSE PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_RESPONSE [label="WAIT"];
-    ACKNOWLEDGE [label="ACKNOWLEDGE"];
-    WAIT_RESPONSE -> ACKNOWLEDGE [label="Response\nAcknowledge"];
-    ACKNOWLEDGE -> IDLE [label="ACK"];
-    ACKNOWLEDGE -> ERROR [label="Error"];
+digraph "BB_DMA_State_machine_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="BB DMA | State machine diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_eng { label="DMA engine"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  idle [label="IDLE / BUSY=0"];
+  check [label="VALIDATE"];
+  ready [label="BEAT_BOUNDARY"];
+  r [label="READ_REQUEST / WAIT"];
+  w [label="WRITE_REQUEST / WAIT"];
+  commit [label="COMMIT / REMAIN -= 4"];
+  done [label="DONE / BUSY=0"];
+  err [label="ERROR / BUSY=0"];
+  ab [label="ABORTED / BUSY=0"];
+  idle -> check [label="START"];
+  check -> ready [label="valid / snapshot; BUSY=1"];
+  check -> err [label="invalid / CONFIG"];
+  ready -> ab [label="ABORT pending"];
+  ready -> r [label="no ABORT / issue read"];
+  r -> r [label="request/response pending"];
+  r -> w [label="read OK / buffer word"];
+  r -> err [label="read error"];
+  w -> w [label="request/response pending"];
+  w -> err [label="write error"];
+  w -> commit [label="write success"];
+  commit -> ab [label="ABORT pending"];
+  commit -> done [label="no ABORT & REMAIN=0"];
+  commit -> ready [label="no ABORT & REMAIN>0"];
+  done -> idle [label="latch DONE event"];
+  err -> idle [label="latch ERROR event"];
+  ab -> idle [label="latch ABORTED event"];
   }
-
-  // Subestados para la fase de dirección
-  subgraph cluster_address {
-    label = " ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ADDRESS [label="WAIT"];
-    ADDRESS_REQUEST [label="ADDRESS\nREQUEST"];
-    WAIT_ADDRESS -> ADDRESS_REQUEST [label="Start"];
-    ADDRESS_REQUEST -> ADDRESS [label="Address\nRequest"];
-    ADDRESS -> WAIT_ADDRESS [label="Reset"];
+  subgraph cluster_bus { label="openMSP430 BackBone configuration target"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  bIdle [label="Idle"];
+  bSelectedRead [label="SelectedRead"];
+  bSelectedWrite [label="SelectedWrite"];
+  bIdle -> bSelectedRead [label="PER_EN & decoded & PER_WE=00"];
+  bIdle -> bSelectedWrite [label="PER_EN & decoded & PER_WE!=00"];
+  bSelectedRead -> bIdle [label="combinational PER_DOUT; no side effects"];
+  bSelectedWrite -> bIdle [label="MCLK edge; masked halfword update"];
+  bIdle -> bIdle [label="unselected: PER_DOUT=0"];
   }
-
-  // Subestados para la fase de escritura
-  subgraph cluster_write {
-    label = " WRITE PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_WRITE [label="WAIT"];
-    WRITE_REQUEST [label="WRITE\nREQUEST"];
-    WAIT_WRITE -> WRITE_REQUEST [label="Start"];
-    WRITE_REQUEST -> WRITE [label="Write\nRequest"];
-    WRITE -> WAIT_WRITE [label="Reset"];
+  subgraph cluster_data { label="Data initiator: AHB-Lite"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  mIdle [label="Idle"];
+  mAddress [label="Address"];
+  mData [label="Data"];
+  mIdle -> mAddress [label="read or write; NONSEQ, HSIZE=2"];
+  mAddress -> mAddress [label="HREADY=0; hold controls"];
+  mAddress -> mData [label="HREADY=1; address accepted"];
+  mData -> mData [label="HREADY=0; hold write data if writing"];
+  mData -> mIdle [label="HREADY=1; check HRESP; sample read data"];
   }
-
-  // Subestados para la fase de lectura
-  subgraph cluster_read {
-    label = " READ PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_READ [label="WAIT"];
-    READ_REQUEST [label="READ\nREQUEST"];
-    WAIT_READ -> READ_REQUEST [label="Start"];
-    READ_REQUEST -> READ [label="Read\nRequest"];
-    READ -> WAIT_READ [label="Reset"];
-  }
+  reset [label="Reset returns both machines to IDLE. System reset must quiesce the data fabric; reset is not a transaction cancellation. ABORT drains current beat.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  reset -> idle [label="", style="dashed", arrowhead="none", constraint="false"];
+  irq [label="Sticky terminal events are independent of BUSY; W1C clears only selected bits, simultaneous new event wins.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  irq -> done [label="", style="dashed", arrowhead="none", constraint="false"];
+  scope [label="16-bit word-addressed configuration only; 32-bit registers split low/high, no wait/error signal. AHB-Lite data master is an external SoC integration assumption; not native openMSP430 DMA port.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  scope -> bIdle [label="", style="dashed", arrowhead="none", constraint="false"];
 }

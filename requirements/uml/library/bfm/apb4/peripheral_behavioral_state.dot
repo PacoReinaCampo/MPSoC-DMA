@@ -1,78 +1,58 @@
-digraph behavioral_state_axi4 {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-
-  // Estados
-  IDLE [label="IDLE"];
-  READ_ADDRESS_PHASE [label="READ ADDRESS\nPHASE"];
-  WRITE_ADDRESS_PHASE [label="WRITE ADDRESS\nPHASE"];
-  READ_DATA_PHASE [label="READ DATA\nPHASE"];
-  WRITE_DATA_PHASE [label="WRITE DATA\nPHASE"];
-  RESPONSE [label="RESPONSE"];
-  ERROR [label="ERROR"];
-
-  // Transiciones
-  IDLE -> READ_ADDRESS_PHASE [label="Read\nAddress\nRequest"];
-  IDLE -> WRITE_ADDRESS_PHASE [label="Write\nAddress\nRequest"];
-  READ_ADDRESS_PHASE -> READ_DATA_PHASE [label="Read\nAddress\nAcknowledge"];
-  READ_ADDRESS_PHASE -> ERROR [label="Read\nAddress\nError"];
-  WRITE_ADDRESS_PHASE -> WRITE_DATA_PHASE [label="Write\nAddress\nAcknowledge"];
-  WRITE_ADDRESS_PHASE -> ERROR [label="Write\nAddress\nError"];
-  READ_DATA_PHASE -> RESPONSE [label="Read\nAcknowledge"];
-  READ_DATA_PHASE -> ERROR [label="Read\nError"];
-  WRITE_DATA_PHASE -> RESPONSE [label="Write\nAcknowledge"];
-  WRITE_DATA_PHASE -> ERROR [label="Write\nError"];
-  RESPONSE -> IDLE [label="Reset"];
-  ERROR -> IDLE [label="Reset"];
-
-  // Subestados de la fase de dirección de lectura
-  subgraph cluster_read_address_phase {
-    label = "READ ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_READ_ADDRESS [label="WAIT"];
-    READ_ADDRESS_REQUEST [label="READ ADDRESS\nREQUEST"];
-    WAIT_READ_ADDRESS -> READ_ADDRESS_REQUEST [label="Start"];
-    READ_ADDRESS_REQUEST -> READ_ADDRESS_PHASE [label="Address\nRequest"];
-    READ_ADDRESS_PHASE -> WAIT_READ_ADDRESS [label="Reset"];
+digraph "APB4_State_machine_diagram" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.38, ranksep=0.55, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="APB4 UART | State machine diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.14,0.10"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_bus { label="AMBA APB4 protocol state"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  bi [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  b0 [label="Idle"];
+  b1 [label="Setup"];
+  b2 [label="Access"];
+  bi -> b0;
+  b0 -> b1 [label="PSEL=1, PENABLE=0 / latch controls"];
+  b1 -> b2 [label="PSEL & PENABLE"];
+  b2 -> b2 [label="PREADY=0 / hold controls"];
+  b2 -> b0 [label="PREADY=1 / commit or PSLVERR"];
+  b2 -> b1 [label="next SETUP after completion"];
+  b1 -> b0 [label="PSEL=0 / discard pending"];
   }
-
-  // Subestados de la fase de dirección de escritura
-  subgraph cluster_write_address_phase {
-    label = "WRITE ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_WRITE_ADDRESS [label="WAIT"];
-    WRITE_ADDRESS_REQUEST [label="WRITE ADDRESS\nREQUEST"];
-    WAIT_WRITE_ADDRESS -> WRITE_ADDRESS_REQUEST [label="Start"];
-    WRITE_ADDRESS_REQUEST -> WRITE_ADDRESS_PHASE [label="Address\nRequest"];
-    WRITE_ADDRESS_PHASE -> WAIT_WRITE_ADDRESS [label="Reset"];
+  subgraph cluster_tx { label="TX logical frame states (frame index in Python)"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  ti [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  t0 [label="IDLE / TX=1"];
+  t1 [label="START / TX=0"];
+  t2 [label="DATA / LSB first"];
+  t3 [label="PARITY"];
+  t4 [label="STOP / TX=1"];
+  ti -> t0;
+  t0 -> t1 [label="TX enabled & FIFO nonempty / pop"];
+  t1 -> t2 [label="bit tick"];
+  t2 -> t2 [label="more data / bit tick"];
+  t2 -> t3 [label="last data & parity enabled"];
+  t2 -> t4 [label="last data & no parity"];
+  t3 -> t4 [label="bit tick"];
+  t4 -> t4 [label="more stop bits"];
+  t4 -> t1 [label="last stop & FIFO nonempty"];
+  t4 -> t0 [label="last stop & FIFO empty"];
   }
-
-  // Subestados de la fase de datos de lectura
-  subgraph cluster_read_data_phase {
-    label = "READ DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_READ_DATA [label="WAIT"];
-    DATA_REQUEST [label="READ DATA\nREQUEST"];
-    WAIT_READ_DATA -> DATA_REQUEST [label="Start"];
-    DATA_REQUEST -> READ_DATA_PHASE [label="Data\nRequest"];
-    READ_DATA_PHASE -> WAIT_READ_DATA [label="Reset"];
+  subgraph cluster_rx { label="RX state machine (mid-bit sampling)"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  ri [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  rxr0 [label="IDLE"];
+  rxr1 [label="START"];
+  rxr2 [label="DATA"];
+  rxr3 [label="PARITY"];
+  rxr4 [label="STOP"];
+  rxr5 [label="WAIT_HIGH"];
+  ri -> rxr0;
+  rxr0 -> rxr1 [label="RX=0"];
+  rxr1 -> rxr0 [label="half bit / RX=1 (false start)"];
+  rxr1 -> rxr2 [label="half bit / RX=0"];
+  rxr2 -> rxr2 [label="sample / more data"];
+  rxr2 -> rxr3 [label="last data & parity enabled"];
+  rxr2 -> rxr4 [label="last data & no parity"];
+  rxr3 -> rxr4 [label="sample / record parity error"];
+  rxr4 -> rxr4 [label="sample / more stops"];
+  rxr4 -> rxr0 [label="last stop & RX=1 / finish word"];
+  rxr4 -> rxr5 [label="last stop & RX=0 / framing error, finish word"];
+  rxr5 -> rxr0 [label="RX=1"];
   }
-
-  // Subestados de la fase de datos de escritura
-  subgraph cluster_write_data_phase {
-    label = "WRITE DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_WRITE_DATA [label="WAIT"];
-    DATA_RESPONSE [label="WRITE DATA\nREQUEST"];
-    WAIT_WRITE_DATA -> DATA_RESPONSE [label="Start"];
-    DATA_RESPONSE -> WRITE_DATA_PHASE [label="Data\nRequest"];
-    WRITE_DATA_PHASE -> WAIT_WRITE_DATA [label="Reset"];
-  }
+  n [label="Reset returns all regions to initial states.\nTX/RX disable aborts the corresponding frame.\nRX full: drop new word and latch RX_OVERRUN.\nBus, TX and RX regions advance independently.", shape="note", fillcolor="#FFF8E7", color="#B59B59"];
 }

@@ -1,24 +1,22 @@
-digraph structural_class_ahb4 {
-  // ahb4 bus node
-  ahb4_bus [label="{ahb4 bus|+ ClockFrequency : int|+ DataWidth : int|+ SupportsBurst : bool|+ SupportsMultiMaster : bool|+ SupportsProtocols : bool}" shape=record];
-  
-  // ahb4 Master node
-  ahb4Master [label="{ahb4Master|+ ID : int|+ Priority : int}" shape=record];
-  
-  // ahb4 Slave node
-  ahb4Slave [label="{ahb4Slave|+ ID : int}" shape=record];
-  
-  // ahb4 bus to ahb4 Master relationship
-  ahb4_bus -> ahb4Master [label="Controls"];
-  
-  // ahb4 bus to ahb4 Slave relationship
-  ahb4_bus -> ahb4Slave [label="Connected to"];
-  
-  // Additional attributes for ahb4 Master
-  ahb4Master -> ahb4_Arbitration [label="Uses"];
-  ahb4_Arbitration [label="{ahb4_Arbitration|+ ArbitrationType : string}" shape=record];
-  
-  // Additional attributes for ahb4 Slave
-  ahb4Slave -> ahb4_Protocol [label="Uses"];
-  ahb4_Protocol [label="{ahb4_Protocol|+ ProtocolVersion : string}" shape=record];
+digraph "AHB4_Class_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.38, ranksep=0.55, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="AHB4 UART | Class diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.14,0.10"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  adapter [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>UARTAHB4</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">pending; error_phase<BR ALIGN="LEFT"/>wait_states &gt;= 0</TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ tick(bus signals, rx): outputs</TD></TR></TABLE>>];
+  bus [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>UARTBus</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ uart: UART<BR ALIGN="LEFT"/>+ base_addr: int<BR ALIGN="LEFT"/>- _reset_config: UARTConfig</TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ decode(address): Register<BR ALIGN="LEFT"/>+ lanes(address, size): int<BR ALIGN="LEFT"/>+ byte_mask(strobe): int<BR ALIGN="LEFT"/>+ read_word(address, lanes): int<BR ALIGN="LEFT"/>+ peek_word(address, lanes): int<BR ALIGN="LEFT"/>+ write_word(address, data, strobe)<BR ALIGN="LEFT"/>+ reset_core()</TD></TR></TABLE>>];
+  uart [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>UART</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ config: UARTConfig<BR ALIGN="LEFT"/>+ control: Control<BR ALIGN="LEFT"/>+ irq_enable: IRQ<BR ALIGN="LEFT"/>+ errors: Error<BR ALIGN="LEFT"/>+ rx_state: RxState<BR ALIGN="LEFT"/>- _tx_fifo: deque&lt;int&gt;<BR ALIGN="LEFT"/>- _rx_fifo: deque&lt;ReceivedWord&gt;</TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ reset()<BR ALIGN="LEFT"/>+ configure(**changes)<BR ALIGN="LEFT"/>+ tick(rx): int<BR ALIGN="LEFT"/>+ read_reg(address): int<BR ALIGN="LEFT"/>+ write_reg(address, value)<BR ALIGN="LEFT"/>+ write_data(data): bool<BR ALIGN="LEFT"/>+ read_data(): ReceivedWord | None<BR ALIGN="LEFT"/>- _tick_tx() / _tick_rx(line)</TD></TR></TABLE>>];
+  cfg [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>«datatype» UARTConfig</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">clock_hz: int = 50000000<BR ALIGN="LEFT"/>baud_rate: int = 115200<BR ALIGN="LEFT"/>data_bits: int = 8<BR ALIGN="LEFT"/>parity: str = none<BR ALIGN="LEFT"/>stop_bits: int = 1<BR ALIGN="LEFT"/>tx_fifo_depth: int = 16<BR ALIGN="LEFT"/>rx_fifo_depth: int = 16</TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ data_mask: int<BR ALIGN="LEFT"/>+ frame_bits: int</TD></TR></TABLE>>];
+  word [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>«datatype» ReceivedWord</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">data: int<BR ALIGN="LEFT"/>parity_error: bool<BR ALIGN="LEFT"/>framing_error: bool</TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ register_value(): int</TD></TR></TABLE>>];
+  reg [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>«enumeration» Register</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">DATA=0x00; STATUS=0x04<BR ALIGN="LEFT"/>CONTROL=0x08; BAUD=0x0C<BR ALIGN="LEFT"/>FRAME=0x10; IRQ_ENABLE=0x14<BR ALIGN="LEFT"/>IRQ_STATUS=0x18; FIFO_LEVEL=0x1C<BR ALIGN="LEFT"/>ERRORS=0x20</TD></TR></TABLE>>];
+  enums [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>«enumerations»</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">Control: TX_ENABLE, RX_ENABLE, LOOPBACK<BR ALIGN="LEFT"/>IRQ: RX_READY, TX_EMPTY, TX_IDLE, ERROR<BR ALIGN="LEFT"/>Error: PARITY, FRAMING, RX_OVERRUN, TX_OVERFLOW<BR ALIGN="LEFT"/>RxState: IDLE, START, DATA, PARITY, STOP, WAIT_HIGH</TD></TR></TABLE>>];
+  exc [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8" COLOR="#40566D" BGCOLOR="#F6F9FC"><TR><TD BGCOLOR="#DCE8F3"><B>BusAccessError</B></TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">decode: bool</TD></TR><HR/><TR><TD ALIGN="LEFT" BALIGN="LEFT">+ __init__(message, decode=False)</TD></TR></TABLE>>];
+  adapter -> bus [label="generalization", arrowhead="empty"];
+  bus -> uart [label="holds", dir="both", arrowtail="odiamond", arrowhead="none", headlabel="1"];
+  uart -> cfg [label="configuration", dir="both", arrowtail="diamond", arrowhead="none", headlabel="1"];
+  uart -> word [label="RX FIFO", dir="both", arrowtail="diamond", arrowhead="none", headlabel="0..*"];
+  uart -> enums [label="«use»", style="dashed", arrowhead="open"];
+  uart -> reg [label="«use»", style="dashed", arrowhead="open"];
+  bus -> reg [label="«use»", style="dashed", arrowhead="open"];
+  bus -> exc [label="«raise»", style="dashed", arrowhead="open"];
+  { rank=same; cfg; word; reg; enums; }
 }

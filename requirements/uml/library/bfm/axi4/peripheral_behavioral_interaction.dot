@@ -1,22 +1,36 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "AXI4_Interaction_overview_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.25, nodesep=0.38, ranksep=0.55, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="AXI4 UART | Interaction overview diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.14,0.10"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  start [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  cfg [label="«interaction use»\nref Configure UART / enable IRQ"];
+  f [label="", shape="box", width="2.3", height="0.08", fixedsize="true", fillcolor="#263746"];
+  write [label="«interaction use»\nref AXI4 write DATA\nAWVALID & AWREADY; WVALID & WREADY; ARVALID & ARREADY"];
+  rx [label="«interaction use»\nref Receive serial frame\nRX pin or loopback"];
+  tx [label="«interaction use»\nref Serialize queued word"];
+  j [label="", shape="box", width="2.3", height="0.08", fixedsize="true", fillcolor="#263746"];
+  check [label="RX available?", shape="diamond"];
+  poll [label="«interaction use»\nref Wait / poll STATUS or IRQ"];
+  read [label="«interaction use»\nref AXI4 read DATA\nBuffered AW/W pair or creation of an R beat"];
+  err [label="Error flags set?", shape="diamond"];
+  handle [label="«interaction use»\nref Read ERRORS / W1C clear"];
+  done [label="", shape="doublecircle", width="0.22", height="0.22", fixedsize="true", fillcolor="#263746", color="#263746"];
+  start -> cfg;
+  cfg -> f;
+  f -> write;
+  f -> rx;
+  write -> tx;
+  tx -> j;
+  rx -> j;
+  { rank=same; write; rx; }
+  j -> check;
+  check -> poll [label="[no]"];
+  poll -> check;
+  check -> read [label="[yes]"];
+  read -> err;
+  err -> handle [label="[yes]"];
+  err -> done [label="[no]"];
+  handle -> done;
+  note [label="Full duplex: TX and RX may overlap.\nFor loopback, RX follows TX; external RX is independent.\nBVALID/BREADY; RVALID/RREADY", shape="note", fillcolor="#FFF8E7", color="#B59B59"];
+  rx -> note [style="dashed", arrowhead="none", constraint="false"];
 }

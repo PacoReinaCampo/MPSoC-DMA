@@ -1,78 +1,68 @@
-digraph behavioral_state_axi4 {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-
-  // Estados
-  IDLE [label="IDLE"];
-  READ_ADDRESS_PHASE [label="READ ADDRESS\nPHASE"];
-  WRITE_ADDRESS_PHASE [label="WRITE ADDRESS\nPHASE"];
-  READ_DATA_PHASE [label="READ DATA\nPHASE"];
-  WRITE_DATA_PHASE [label="WRITE DATA\nPHASE"];
-  RESPONSE [label="RESPONSE"];
-  ERROR [label="ERROR"];
-
-  // Transiciones
-  IDLE -> READ_ADDRESS_PHASE [label="Read\nAddress\nRequest"];
-  IDLE -> WRITE_ADDRESS_PHASE [label="Write\nAddress\nRequest"];
-  READ_ADDRESS_PHASE -> READ_DATA_PHASE [label="Read\nAddress\nAcknowledge"];
-  READ_ADDRESS_PHASE -> ERROR [label="Read\nAddress\nError"];
-  WRITE_ADDRESS_PHASE -> WRITE_DATA_PHASE [label="Write\nAddress\nAcknowledge"];
-  WRITE_ADDRESS_PHASE -> ERROR [label="Write\nAddress\nError"];
-  READ_DATA_PHASE -> RESPONSE [label="Read\nAcknowledge"];
-  READ_DATA_PHASE -> ERROR [label="Read\nError"];
-  WRITE_DATA_PHASE -> RESPONSE [label="Write\nAcknowledge"];
-  WRITE_DATA_PHASE -> ERROR [label="Write\nError"];
-  RESPONSE -> IDLE [label="Reset"];
-  ERROR -> IDLE [label="Reset"];
-
-  // Subestados de la fase de dirección de lectura
-  subgraph cluster_read_address_phase {
-    label = "READ ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_READ_ADDRESS [label="WAIT"];
-    READ_ADDRESS_REQUEST [label="READ ADDRESS\nREQUEST"];
-    WAIT_READ_ADDRESS -> READ_ADDRESS_REQUEST [label="Start"];
-    READ_ADDRESS_REQUEST -> READ_ADDRESS_PHASE [label="Address\nRequest"];
-    READ_ADDRESS_PHASE -> WAIT_READ_ADDRESS [label="Reset"];
+digraph "AXI4_DMA_State_machine_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="AXI4 DMA | State machine diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_eng { label="DMA engine"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  idle [label="IDLE / BUSY=0"];
+  check [label="VALIDATE"];
+  ready [label="BEAT_BOUNDARY"];
+  r [label="READ_REQUEST / WAIT"];
+  w [label="WRITE_REQUEST / WAIT"];
+  commit [label="COMMIT / REMAIN -= 4"];
+  done [label="DONE / BUSY=0"];
+  err [label="ERROR / BUSY=0"];
+  ab [label="ABORTED / BUSY=0"];
+  idle -> check [label="START"];
+  check -> ready [label="valid / snapshot; BUSY=1"];
+  check -> err [label="invalid / CONFIG"];
+  ready -> ab [label="ABORT pending"];
+  ready -> r [label="no ABORT / issue read"];
+  r -> r [label="request/response pending"];
+  r -> w [label="read OK / buffer word"];
+  r -> err [label="read error"];
+  w -> w [label="request/response pending"];
+  w -> err [label="write error"];
+  w -> commit [label="write success"];
+  commit -> ab [label="ABORT pending"];
+  commit -> done [label="no ABORT & REMAIN=0"];
+  commit -> ready [label="no ABORT & REMAIN>0"];
+  done -> idle [label="latch DONE event"];
+  err -> idle [label="latch ERROR event"];
+  ab -> idle [label="latch ABORTED event"];
   }
-
-  // Subestados de la fase de dirección de escritura
-  subgraph cluster_write_address_phase {
-    label = "WRITE ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_WRITE_ADDRESS [label="WAIT"];
-    WRITE_ADDRESS_REQUEST [label="WRITE ADDRESS\nREQUEST"];
-    WAIT_WRITE_ADDRESS -> WRITE_ADDRESS_REQUEST [label="Start"];
-    WRITE_ADDRESS_REQUEST -> WRITE_ADDRESS_PHASE [label="Address\nRequest"];
-    WRITE_ADDRESS_PHASE -> WAIT_WRITE_ADDRESS [label="Reset"];
+  subgraph cluster_bus { label="AMBA AXI4 configuration target"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  bIdle [label="Idle"];
+  bGather [label="Gather"];
+  bRespond [label="Respond"];
+  bRead [label="Read"];
+  bIdle -> bGather [label="AW or W handshake"];
+  bGather -> bGather [label="capture missing AW/W independently"];
+  bGather -> bRespond [label="both captured; execute once"];
+  bRespond -> bRespond [label="BVALID & !BREADY"];
+  bRespond -> bIdle [label="B handshake"];
+  bIdle -> bRead [label="AR handshake"];
+  bRead -> bRead [label="RVALID & !RREADY"];
+  bRead -> bIdle [label="R handshake"];
   }
-
-  // Subestados de la fase de datos de lectura
-  subgraph cluster_read_data_phase {
-    label = "READ DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_READ_DATA [label="WAIT"];
-    DATA_REQUEST [label="READ DATA\nREQUEST"];
-    WAIT_READ_DATA -> DATA_REQUEST [label="Start"];
-    DATA_REQUEST -> READ_DATA_PHASE [label="Data\nRequest"];
-    READ_DATA_PHASE -> WAIT_READ_DATA [label="Reset"];
+  subgraph cluster_data { label="Data initiator: AXI4"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  mIdle [label="Idle"];
+  mAR [label="AR"];
+  mR [label="R"];
+  mAW_W [label="AW_W"];
+  mB [label="B"];
+  mIdle -> mAR [label="read command"];
+  mAR -> mAR [label="hold ARVALID until ARREADY"];
+  mAR -> mR [label="AR handshake"];
+  mR -> mIdle [label="R handshake; RRESP / RLAST checked"];
+  mIdle -> mAW_W [label="write command"];
+  mAW_W -> mAW_W [label="retain unaccepted AW or W; separate flags"];
+  mAW_W -> mB [label="both handshakes complete"];
+  mB -> mIdle [label="B handshake; BRESP checked"];
   }
-
-  // Subestados de la fase de datos de escritura
-  subgraph cluster_write_data_phase {
-    label = "WRITE DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_WRITE_DATA [label="WAIT"];
-    DATA_RESPONSE [label="WRITE DATA\nREQUEST"];
-    WAIT_WRITE_DATA -> DATA_RESPONSE [label="Start"];
-    DATA_RESPONSE -> WRITE_DATA_PHASE [label="Data\nRequest"];
-    WRITE_DATA_PHASE -> WAIT_WRITE_DATA [label="Reset"];
-  }
+  reset [label="Reset returns both machines to IDLE. System reset must quiesce the data fabric; reset is not a transaction cancellation. ABORT drains current beat.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  reset -> idle [label="", style="dashed", arrowhead="none", constraint="false"];
+  irq [label="Sticky terminal events are independent of BUSY; W1C clears only selected bits, simultaneous new event wins.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  irq -> done [label="", style="dashed", arrowhead="none", constraint="false"];
+  scope [label="AXI4 single-beat MMIO profile (LEN=0); one pending configuration transaction; independent AW/W, no exclusives. Unsupported bursts outside modeled profile.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  scope -> bIdle [label="", style="dashed", arrowhead="none", constraint="false"];
 }

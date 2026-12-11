@@ -1,76 +1,58 @@
-digraph behavioral_state_bb {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-  
-  // Estados
-  IDLE [label="IDLE"];
-  ADDRESS [label="ADDRESS"];
-  WRITE [label="WRITE"];
-  READ [label="READ"];
-  RESPONSE [label="RESPONSE"];
-  ERROR [label="ERROR"];
-
-  // Transiciones
-  IDLE -> ADDRESS [label="Address\nRequest"];
-  ADDRESS -> WRITE [label="Write\nRequest"];
-  ADDRESS -> READ [label="Read\nRequest"];
-  ADDRESS -> RESPONSE [label="Address\nAcknowledge"];
-  ADDRESS -> ERROR [label="Address\nError"];
-  WRITE -> RESPONSE [label="Write\nAcknowledge"];
-  WRITE -> ERROR [label="Write\nError"];
-  READ -> RESPONSE [label="Read\nResponse"];
-  READ -> ERROR [label="Read\nError"];
-  RESPONSE -> IDLE [label="Reset"];
-  ERROR -> IDLE [label="Reset"];
-  
-  // Subestados para la fase de respuesta
-  subgraph cluster_response {
-    label = " RESPONSE PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_RESPONSE [label="WAIT"];
-    ACKNOWLEDGE [label="ACKNOWLEDGE"];
-    WAIT_RESPONSE -> ACKNOWLEDGE [label="Response\nAcknowledge"];
-    ACKNOWLEDGE -> IDLE [label="ACK"];
-    ACKNOWLEDGE -> ERROR [label="Error"];
+digraph "BB_State_machine_diagram" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.38, ranksep=0.55, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="BB UART | State machine diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.14,0.10"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_bus { label="openMSP430 BackBone protocol state"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  bi [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  b0 [label="Idle / unselected"];
+  b1 [label="Selected write"];
+  b2 [label="Selected read"];
+  bi -> b0;
+  b0 -> b1 [label="PER_EN & mapped & PER_WE!=0"];
+  b0 -> b2 [label="PER_EN & mapped & PER_WE=0"];
+  b1 -> b0 [label="edge / write enabled halfword; DOUT=0"];
+  b2 -> b0 [label="edge / pop only DATA-low; latch high half"];
+  b2 -> b2 [label="next selected read / DOUT combinational"];
+  b0 -> b0 [label="unmapped / DOUT=0"];
   }
-
-  // Subestados para la fase de dirección
-  subgraph cluster_address {
-    label = " ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ADDRESS [label="WAIT"];
-    ADDRESS_REQUEST [label="ADDRESS\nREQUEST"];
-    WAIT_ADDRESS -> ADDRESS_REQUEST [label="Start"];
-    ADDRESS_REQUEST -> ADDRESS [label="Address\nRequest"];
-    ADDRESS -> WAIT_ADDRESS [label="Reset"];
+  subgraph cluster_tx { label="TX logical frame states (frame index in Python)"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  ti [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  t0 [label="IDLE / TX=1"];
+  t1 [label="START / TX=0"];
+  t2 [label="DATA / LSB first"];
+  t3 [label="PARITY"];
+  t4 [label="STOP / TX=1"];
+  ti -> t0;
+  t0 -> t1 [label="TX enabled & FIFO nonempty / pop"];
+  t1 -> t2 [label="bit tick"];
+  t2 -> t2 [label="more data / bit tick"];
+  t2 -> t3 [label="last data & parity enabled"];
+  t2 -> t4 [label="last data & no parity"];
+  t3 -> t4 [label="bit tick"];
+  t4 -> t4 [label="more stop bits"];
+  t4 -> t1 [label="last stop & FIFO nonempty"];
+  t4 -> t0 [label="last stop & FIFO empty"];
   }
-
-  // Subestados para la fase de escritura
-  subgraph cluster_write {
-    label = " WRITE PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_WRITE [label="WAIT"];
-    WRITE_REQUEST [label="WRITE\nREQUEST"];
-    WAIT_WRITE -> WRITE_REQUEST [label="Start"];
-    WRITE_REQUEST -> WRITE [label="Write\nRequest"];
-    WRITE -> WAIT_WRITE [label="Reset"];
+  subgraph cluster_rx { label="RX state machine (mid-bit sampling)"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  ri [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  rxr0 [label="IDLE"];
+  rxr1 [label="START"];
+  rxr2 [label="DATA"];
+  rxr3 [label="PARITY"];
+  rxr4 [label="STOP"];
+  rxr5 [label="WAIT_HIGH"];
+  ri -> rxr0;
+  rxr0 -> rxr1 [label="RX=0"];
+  rxr1 -> rxr0 [label="half bit / RX=1 (false start)"];
+  rxr1 -> rxr2 [label="half bit / RX=0"];
+  rxr2 -> rxr2 [label="sample / more data"];
+  rxr2 -> rxr3 [label="last data & parity enabled"];
+  rxr2 -> rxr4 [label="last data & no parity"];
+  rxr3 -> rxr4 [label="sample / record parity error"];
+  rxr4 -> rxr4 [label="sample / more stops"];
+  rxr4 -> rxr0 [label="last stop & RX=1 / finish word"];
+  rxr4 -> rxr5 [label="last stop & RX=0 / framing error, finish word"];
+  rxr5 -> rxr0 [label="RX=1"];
   }
-
-  // Subestados para la fase de lectura
-  subgraph cluster_read {
-    label = " READ PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_READ [label="WAIT"];
-    READ_REQUEST [label="READ\nREQUEST"];
-    WAIT_READ -> READ_REQUEST [label="Start"];
-    READ_REQUEST -> READ [label="Read\nRequest"];
-    READ -> WAIT_READ [label="Reset"];
-  }
+  n [label="Reset returns all regions to initial states.\nTX/RX disable aborts the corresponding frame.\nRX full: drop new word and latch RX_OVERRUN.\nBus, TX and RX regions advance independently.", shape="note", fillcolor="#FFF8E7", color="#B59B59"];
 }

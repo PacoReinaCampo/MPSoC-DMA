@@ -1,22 +1,21 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "AHB4_DMA_Object_diagram" {
+  graph [rankdir=LR, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="AHB4 DMA | Object diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  dma [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#9CAFC2"><TR><TD BGCOLOR="#DCE8F3"><B>dma0 : DMA</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">BUSY = 1</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">base = 0x00000000 (example)</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">clock = 50 MHz (example)</TD></TR></TABLE>>];
+  regs [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#9CAFC2"><TR><TD BGCOLOR="#DCE8F3"><B>bank0 : RegisterBank</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">SRC_ADDR = 0x00001000</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">DST_ADDR = 0x00002000</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">LENGTH = 8 bytes</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">CONFIG = 0x3 (both increment)</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">REMAIN = 4 bytes</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">IRQ_ENABLE = 0x7</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">IRQ_STATUS = 0</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">ERROR_CODE = 0</TD></TR></TABLE>>];
+  eng [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#9CAFC2"><TR><TD BGCOLOR="#DCE8F3"><B>engine0 : DMAEngine</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">state = BEAT_BOUNDARY</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">current_src = 0x00001004</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">current_dst = 0x00002004</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">abort_pending = false</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">outstanding = false</TD></TR></TABLE>>];
+  target [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#9CAFC2"><TR><TD BGCOLOR="#DCE8F3"><B>memory0 : Memory</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">mem[0x1000] = 0x11223344</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">mem[0x1004] = 0x55667788</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">mem[0x2000] = 0x11223344</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">mem[0x2004] = 0x00000000</TD></TR></TABLE>>];
+  cfg [label="cfg0 : AHB4ConfigTarget\nstate = IDLE"];
+  port [label="port0 : AHB-Lite Initiator\nstate = IDLE"];
+  irq [label="irq0 : InterruptController\nIRQ = 0"];
+  dma -> regs [label="", arrowhead="none"];
+  dma -> eng [label="", arrowhead="none"];
+  dma -> cfg [label="", arrowhead="none"];
+  dma -> port [label="", arrowhead="none"];
+  dma -> irq [label="", arrowhead="none"];
+  eng -> port [label="uses", arrowhead="none"];
+  port -> target [label="connected", arrowhead="none"];
+  n [label="Snapshot after first successful write of a two-word transfer; second beat not yet issued.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  n -> eng [label="", style="dashed", arrowhead="none"];
 }

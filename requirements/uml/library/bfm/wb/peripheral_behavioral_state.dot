@@ -1,64 +1,57 @@
-digraph behavioral_state_wb {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-  
-  // Estados
-  IDLE [label="IDLE"];
-  ADDRESS_PHASE [label="ADDRESSESS\nPHASE"];
-  DATA_PHASE [label="DATA\nPHASE"];
-  ACK_PHASE [label="ACKNOWLEDGE\nPHASE"];
-  ERROR [label="ERROR"];
-
-  // Transiciones
-  IDLE -> ADDRESS_PHASE [label="Address\nRequest"];
-  ADDRESS_PHASE -> DATA_PHASE [label="Address\nAcknowledge"];
-  ADDRESS_PHASE -> ERROR [label="Address\nError"];
-  DATA_PHASE -> ACK_PHASE [label="Data\nAcknowledge"];
-  DATA_PHASE -> ERROR [label="Data\nError"];
-  ACK_PHASE -> IDLE [label="ACK"];
-  ACK_PHASE -> ERROR [label="ACK\nError"];
-  ERROR -> IDLE [label="Reset"];
-
-  // Subestados de la fase de datos
-  subgraph cluster_data_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT [label="WAIT"];
-    WRITE [label="WRITE"];
-    READ [label="READ"];
-    ERROR -> WAIT [label="Reset"];
-    DATA_PHASE -> WAIT [label="Start"];
-    WAIT -> WRITE [label="Write\nRequest"];
-    WAIT -> READ [label="Read\nRequest"];
-    WRITE -> WAIT [label="Write\nAcknowledge"];
-    READ -> WAIT [label="Read\nAcknowledge"];
+digraph "WB_State_machine_diagram" {
+  graph [rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.38, ranksep=0.55, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="WB UART | State machine diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.14,0.10"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_bus { label="Wishbone B4 Classic protocol state"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  bi [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  b0 [label="Idle"];
+  b1 [label="Pending"];
+  b2 [label="Terminate"];
+  bi -> b0;
+  b0 -> b1 [label="CYC_I & STB_I / latch request"];
+  b1 -> b1 [label="wait counter > 0"];
+  b1 -> b0 [label="CYC_I or STB_I low / cancel"];
+  b1 -> b2 [label="wait done / access once"];
+  b2 -> b0 [label="ACK_O or ERR_O / release pending"];
   }
-
-  // Subestados de la fase de dirección
-  subgraph cluster_address_phase {
-    label = " ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ADDRESS [label="WAIT"];
-    ADDRESS [label="ADDRESSESS"];
-    ERROR -> WAIT_ADDRESS [label="Reset"];
-    ADDRESS_PHASE -> WAIT_ADDRESS [label="Start"];
-    WAIT_ADDRESS -> ADDRESS [label="Address\nRequest"];
-    ADDRESS -> ADDRESS_PHASE [label="Address\nAcknowledge"];
+  subgraph cluster_tx { label="TX logical frame states (frame index in Python)"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  ti [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  t0 [label="IDLE / TX=1"];
+  t1 [label="START / TX=0"];
+  t2 [label="DATA / LSB first"];
+  t3 [label="PARITY"];
+  t4 [label="STOP / TX=1"];
+  ti -> t0;
+  t0 -> t1 [label="TX enabled & FIFO nonempty / pop"];
+  t1 -> t2 [label="bit tick"];
+  t2 -> t2 [label="more data / bit tick"];
+  t2 -> t3 [label="last data & parity enabled"];
+  t2 -> t4 [label="last data & no parity"];
+  t3 -> t4 [label="bit tick"];
+  t4 -> t4 [label="more stop bits"];
+  t4 -> t1 [label="last stop & FIFO nonempty"];
+  t4 -> t0 [label="last stop & FIFO empty"];
   }
-
-  // Subestados de la fase de ACK
-  subgraph cluster_ack_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ACK [label="WAIT"];
-    ACK [label="ACKNOWLEDGE"];
-    ERROR -> WAIT_ACK [label="Reset"];
-    ACK_PHASE -> WAIT_ACK [label="Start"];
-    WAIT_ACK -> ACK [label="ACK"];
+  subgraph cluster_rx { label="RX state machine (mid-bit sampling)"; color="#A8BBCD"; style="rounded"; fontname="DejaVu Sans"; fontsize=12;
+  ri [label="", shape="circle", width="0.17", height="0.17", fixedsize="true", fillcolor="#263746", color="#263746"];
+  rxr0 [label="IDLE"];
+  rxr1 [label="START"];
+  rxr2 [label="DATA"];
+  rxr3 [label="PARITY"];
+  rxr4 [label="STOP"];
+  rxr5 [label="WAIT_HIGH"];
+  ri -> rxr0;
+  rxr0 -> rxr1 [label="RX=0"];
+  rxr1 -> rxr0 [label="half bit / RX=1 (false start)"];
+  rxr1 -> rxr2 [label="half bit / RX=0"];
+  rxr2 -> rxr2 [label="sample / more data"];
+  rxr2 -> rxr3 [label="last data & parity enabled"];
+  rxr2 -> rxr4 [label="last data & no parity"];
+  rxr3 -> rxr4 [label="sample / record parity error"];
+  rxr4 -> rxr4 [label="sample / more stops"];
+  rxr4 -> rxr0 [label="last stop & RX=1 / finish word"];
+  rxr4 -> rxr5 [label="last stop & RX=0 / framing error, finish word"];
+  rxr5 -> rxr0 [label="RX=1"];
   }
+  n [label="Reset returns all regions to initial states.\nTX/RX disable aborts the corresponding frame.\nRX full: drop new word and latch RX_OVERRUN.\nBus, TX and RX regions advance independently.", shape="note", fillcolor="#FFF8E7", color="#B59B59"];
 }

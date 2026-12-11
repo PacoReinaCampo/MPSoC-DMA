@@ -1,64 +1,53 @@
-digraph behavioral_state_wb {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-  
-  // Estados
-  IDLE [label="IDLE"];
-  ADDRESS_PHASE [label="ADDRESSESS\nPHASE"];
-  DATA_PHASE [label="DATA\nPHASE"];
-  ACK_PHASE [label="ACKNOWLEDGE\nPHASE"];
-  ERROR [label="ERROR"];
-
-  // Transiciones
-  IDLE -> ADDRESS_PHASE [label="Address\nRequest"];
-  ADDRESS_PHASE -> DATA_PHASE [label="Address\nAcknowledge"];
-  ADDRESS_PHASE -> ERROR [label="Address\nError"];
-  DATA_PHASE -> ACK_PHASE [label="Data\nAcknowledge"];
-  DATA_PHASE -> ERROR [label="Data\nError"];
-  ACK_PHASE -> IDLE [label="ACK"];
-  ACK_PHASE -> ERROR [label="ACK\nError"];
-  ERROR -> IDLE [label="Reset"];
-
-  // Subestados de la fase de datos
-  subgraph cluster_data_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT [label="WAIT"];
-    WRITE [label="WRITE"];
-    READ [label="READ"];
-    ERROR -> WAIT [label="Reset"];
-    DATA_PHASE -> WAIT [label="Start"];
-    WAIT -> WRITE [label="Write\nRequest"];
-    WAIT -> READ [label="Read\nRequest"];
-    WRITE -> WAIT [label="Write\nAcknowledge"];
-    READ -> WAIT [label="Read\nAcknowledge"];
+digraph "WB_DMA_State_machine_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="WB DMA | State machine diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_eng { label="DMA engine"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  idle [label="IDLE / BUSY=0"];
+  check [label="VALIDATE"];
+  ready [label="BEAT_BOUNDARY"];
+  r [label="READ_REQUEST / WAIT"];
+  w [label="WRITE_REQUEST / WAIT"];
+  commit [label="COMMIT / REMAIN -= 4"];
+  done [label="DONE / BUSY=0"];
+  err [label="ERROR / BUSY=0"];
+  ab [label="ABORTED / BUSY=0"];
+  idle -> check [label="START"];
+  check -> ready [label="valid / snapshot; BUSY=1"];
+  check -> err [label="invalid / CONFIG"];
+  ready -> ab [label="ABORT pending"];
+  ready -> r [label="no ABORT / issue read"];
+  r -> r [label="request/response pending"];
+  r -> w [label="read OK / buffer word"];
+  r -> err [label="read error"];
+  w -> w [label="request/response pending"];
+  w -> err [label="write error"];
+  w -> commit [label="write success"];
+  commit -> ab [label="ABORT pending"];
+  commit -> done [label="no ABORT & REMAIN=0"];
+  commit -> ready [label="no ABORT & REMAIN>0"];
+  done -> idle [label="latch DONE event"];
+  err -> idle [label="latch ERROR event"];
+  ab -> idle [label="latch ABORTED event"];
   }
-
-  // Subestados de la fase de dirección
-  subgraph cluster_address_phase {
-    label = " ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ADDRESS [label="WAIT"];
-    ADDRESS [label="ADDRESSESS"];
-    ERROR -> WAIT_ADDRESS [label="Reset"];
-    ADDRESS_PHASE -> WAIT_ADDRESS [label="Start"];
-    WAIT_ADDRESS -> ADDRESS [label="Address\nRequest"];
-    ADDRESS -> ADDRESS_PHASE [label="Address\nAcknowledge"];
+  subgraph cluster_bus { label="Wishbone B4 Classic configuration target"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  bIdle [label="Idle"];
+  bAccess [label="Access"];
+  bIdle -> bAccess [label="CYC & STB"];
+  bAccess -> bAccess [label="no ACK/ERR; hold request"];
+  bAccess -> bIdle [label="ACK or ERR; terminate once"];
   }
-
-  // Subestados de la fase de ACK
-  subgraph cluster_ack_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ACK [label="WAIT"];
-    ACK [label="ACKNOWLEDGE"];
-    ERROR -> WAIT_ACK [label="Reset"];
-    ACK_PHASE -> WAIT_ACK [label="Start"];
-    WAIT_ACK -> ACK [label="ACK"];
+  subgraph cluster_data { label="Data initiator: Wishbone B4 Classic"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  mIdle [label="Idle"];
+  mAccess [label="Access"];
+  mIdle -> mAccess [label="read or write; assert CYC/STB"];
+  mAccess -> mAccess [label="no ACK/ERR; hold address/data/SEL"];
+  mAccess -> mIdle [label="ACK or ERR; release CYC/STB"];
   }
+  reset [label="Reset returns both machines to IDLE. System reset must quiesce the data fabric; reset is not a transaction cancellation. ABORT drains current beat.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  reset -> idle [label="", style="dashed", arrowhead="none", constraint="false"];
+  irq [label="Sticky terminal events are independent of BUSY; W1C clears only selected bits, simultaneous new event wins.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  irq -> done [label="", style="dashed", arrowhead="none", constraint="false"];
+  scope [label="Wishbone B4 Classic, byte addresses, single transfer, no pipelining, RTY or burst extensions.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  scope -> bIdle [label="", style="dashed", arrowhead="none", constraint="false"];
 }

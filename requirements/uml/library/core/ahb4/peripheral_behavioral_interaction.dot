@@ -1,22 +1,38 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "AHB4_DMA_Interaction_overview_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="AHB4 DMA | Interaction overview diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  i [label="", shape="circle", width=".22", height=".22", fillcolor="#40566D"];
+  c [label="ref ConfigureDMA\nAMBA AHB-Lite writes"];
+  s [label="ref StartDMA\nHREADYOUT=1; HRESP=OKAY"];
+  v [label="Configuration valid?", shape="diamond"];
+  f [label="", shape="box", style="filled", fillcolor="#40566D", width="2", height=".07", fixedsize="true"];
+  t [label="ref MoveOneWord\nAHB-Lite read / write"];
+  p [label="ref ObserveStatus\nCPU may poll or request ABORT"];
+  j [label="", shape="box", style="filled", fillcolor="#40566D", width="2", height=".07", fixedsize="true"];
+  x [label="More work and no error / abort?", shape="diamond"];
+  e [label="ref ReportTerminalEvent\nDONE / ERROR / ABORTED"];
+  h [label="IRQ enabled?", shape="diamond"];
+  isr [label="ref ServiceInterrupt\nread IRQ_STATUS; W1C"];
+  poll [label="ref PollTerminalStatus"];
+  z [label="", shape="doublecircle", width=".22", height=".22", fillcolor="#40566D"];
+  i -> c [label=""];
+  c -> s [label=""];
+  s -> v [label=""];
+  v -> f [label="yes"];
+  v -> e [label="no: CONFIG error"];
+  f -> t [label="engine path"];
+  f -> p [label="CPU path (optional)"];
+  t -> j [label="beat boundary"];
+  p -> j [label="no dependency on polling"];
+  j -> x [label="conceptual join"];
+  x -> f [label="yes"];
+  x -> e [label="no"];
+  e -> h [label=""];
+  h -> isr [label="yes"];
+  h -> poll [label="no"];
+  isr -> z [label=""];
+  poll -> z [label=""];
+  n [label="CPU observation is optional and nonblocking; the join denotes a logical beat boundary, not a hardware synchronization barrier.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  n -> j [label="", style="dashed", arrowhead="none", constraint="false"];
 }

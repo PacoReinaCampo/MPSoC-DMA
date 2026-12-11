@@ -1,22 +1,12 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "TL_DMA_Timing_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="TL DMA | Timing diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  cfg [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#9CAFC2"><TR><TD COLSPAN="5" BGCOLOR="#DCE8F3"><B>Configuration port: START command (example)</B></TD></TR><TR><TD BGCOLOR="#DCE8F3"><B>Signal / event</B></TD><TD BGCOLOR="#DCE8F3"><B>C0</B></TD><TD BGCOLOR="#DCE8F3"><B>C1</B></TD><TD BGCOLOR="#DCE8F3"><B>C2</B></TD><TD BGCOLOR="#DCE8F3"><B>C3</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">A_VALID / A_READY</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / -</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / -</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">A_OPCODE / A_ADDRESS</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">PutFull / CONTROL</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">PutFull / CONTROL</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">A_DATA / A_MASK</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">START / F</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">START / F</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">D_VALID / D_READY</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / 0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / 0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 1</TD></TR></TABLE>>];
+  data [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#9CAFC2"><TR><TD COLSPAN="7" BGCOLOR="#DCE8F3"><B>Data initiator: successful read then write (one 32-bit word)</B></TD></TR><TR><TD BGCOLOR="#DCE8F3"><B>Signal / event</B></TD><TD BGCOLOR="#DCE8F3"><B>D0</B></TD><TD BGCOLOR="#DCE8F3"><B>D1</B></TD><TD BGCOLOR="#DCE8F3"><B>D2</B></TD><TD BGCOLOR="#DCE8F3"><B>D3</B></TD><TD BGCOLOR="#DCE8F3"><B>D4</B></TD><TD BGCOLOR="#DCE8F3"><B>D5</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">A_VALID / A_READY</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / -</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / -</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / -</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">A_OPCODE / address</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Get / SRC</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">PutFull / DST</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">PutFull / DST</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">D_VALID / D_READY</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0 / 1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1 / 1</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">D_OPCODE / data</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">AckData / WORD</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">-</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Ack / -</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">Engine event</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Read request</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Wait D</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Read OK</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Wait A</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Write request</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">Write OK</TD></TR></TABLE>>];
+  end [shape=plain, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#9CAFC2"><TR><TD COLSPAN="4" BGCOLOR="#DCE8F3"><B>Completion: logical commit point (implementation may register next cycle)</B></TD></TR><TR><TD BGCOLOR="#DCE8F3"><B>Signal / state</B></TD><TD BGCOLOR="#DCE8F3"><B>Before D5 edge</B></TD><TD BGCOLOR="#DCE8F3"><B>After D5 edge / commit</B></TD><TD BGCOLOR="#DCE8F3"><B>After CPU W1C</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">REMAIN</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">4</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">BUSY</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">IRQ_STATUS.DONE</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">IRQ (DONE enabled)</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0</TD></TR></TABLE>>];
+  cfg -> data [label="after accepted START and validation", style="dashed"];
+  data -> end [label="successful write response", style="dashed"];
+  n [label="Each column is a stable clock interval ending at its sampling edge.\nC and D timelines are separate; idle gaps may occur. All responses shown successful.\nConfiguration and data clocks share one synchronous domain.\nNo next beat is issued before the current write response.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  end -> n [label="", style="dashed", arrowhead="none"];
 }

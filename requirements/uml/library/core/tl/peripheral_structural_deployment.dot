@@ -1,22 +1,25 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "TL_DMA_Deployment_diagram" {
+  graph [rankdir=LR, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="TL DMA | Deployment diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  subgraph cluster_host { label="«device» Engineering workstation"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  model [label="«artifact»\nDMA behavioral reference model"];
+  bench [label="«artifact»\nProtocol BFM + scoreboard"];
+  rtl [label="«artifact»\nDMA RTL + bus wrapper"];
+  bench -> model [label="compare", style="dashed"];
+  bench -> rtl [label="simulate", style="dashed"];
+  }
+  subgraph cluster_soc { label="«device» Target FPGA / ASIC (proposed)"; color="#9CAFC2"; style="rounded"; fontname="DejaVu Sans";
+  cpu [label="«executionEnvironment»\nCPU firmware / DMA driver"];
+  dma [label="«artifact»\nDMA hardware instance"];
+  mem [label="«device»\nOn-chip SRAM / MMIO target"];
+  intc [label="«device»\nInterrupt controller"];
+  cpu -> dma [label="TileLink TL-UL configuration", dir="both"];
+  dma -> mem [label="TileLink TL-UL via data fabric", dir="both"];
+  dma -> intc [label="IRQ"];
+  intc -> cpu [label="interrupt"];
+  }
+  rtl -> dma [label="«deploy»", style="dashed"];
+  n [label="Single synchronous domain assumed. External fabric arbitrates access.\nCPU manages cache coherency, memory protection and address ownership.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  n -> dma [label="", style="dashed", arrowhead="none", constraint="false"];
 }

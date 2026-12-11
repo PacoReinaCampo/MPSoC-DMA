@@ -1,22 +1,54 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "WB_DMA_Activity_diagram" {
+  graph [rankdir=TB, bgcolor="white", pad=0.3, nodesep=0.38, ranksep=0.65, fontname="DejaVu Sans", fontsize=19, labelloc=t, label="WB DMA | Activity diagram"];
+  node [shape=box, style="rounded,filled", fillcolor="#F0F5FA", color="#40566D", fontname="DejaVu Sans", fontsize=10, margin="0.13,0.09"];
+  edge [color="#506477", fontname="DejaVu Sans", fontsize=9, arrowsize=0.75];
+  start [label="", shape="circle", width=".22", height=".22", fillcolor="#40566D"];
+  cfg [label="CPU programs SRC_ADDR, DST_ADDR, LENGTH, CONFIG, IRQ_ENABLE"];
+  cmd [label="CYC=STB=WE=1; ADR=CTRL; SEL=F\nCONTROL.START"];
+  valid [label="Valid configuration?", shape="diamond", fillcolor="#FFF7E5"];
+  snap [label="Snapshot registers; REMAIN=LENGTH; BUSY=1"];
+  abort [label="Abort pending\nbefore issuing beat?", shape="diamond", fillcolor="#FFF7E5"];
+  read [label="Issue data read\nCYC=STB=1, WE=0, SEL=F"];
+  rwait [label="Wait for response\nACK=1; ERR=0; DAT_I"];
+  rok [label="Read OK?", shape="diamond", fillcolor="#FFF7E5"];
+  buf [label="Capture word in staging buffer"];
+  write [label="Issue data write\nCYC=STB=WE=1; SEL=F; DAT_O"];
+  wwait [label="Wait for response\nACK=1; ERR=0"];
+  wok [label="Write OK?", shape="diamond", fillcolor="#FFF7E5"];
+  commit [label="REMAIN -= 4; advance enabled addresses if more beats"];
+  ab2 [label="Abort pending?", shape="diamond", fillcolor="#FFF7E5"];
+  more [label="REMAIN > 0?", shape="diamond", fillcolor="#FFF7E5"];
+  err [label="Set ERROR + ERROR_CODE; BUSY=0"];
+  ab [label="Set ABORTED; BUSY=0"];
+  done [label="Set DONE; BUSY=0"];
+  irq [label="Update sticky IRQ_STATUS; apply IRQ_ENABLE"];
+  end [label="", shape="doublecircle", width=".25", height=".25", fillcolor="#40566D"];
+  start -> cfg [label=""];
+  cfg -> cmd [label=""];
+  cmd -> valid [label=""];
+  valid -> snap [label="yes"];
+  valid -> err [label="no: CONFIG"];
+  snap -> abort [label=""];
+  abort -> ab [label="yes"];
+  abort -> read [label="no"];
+  read -> rwait [label=""];
+  rwait -> rok [label="response accepted"];
+  rok -> buf [label="yes"];
+  rok -> err [label="no: READ"];
+  buf -> write [label=""];
+  write -> wwait [label=""];
+  wwait -> wok [label="response accepted"];
+  wok -> commit [label="yes"];
+  wok -> err [label="no: WRITE"];
+  commit -> ab2 [label=""];
+  ab2 -> ab [label="yes"];
+  ab2 -> more [label="no"];
+  more -> abort [label="yes"];
+  more -> done [label="no"];
+  err -> irq [label=""];
+  ab -> irq [label=""];
+  done -> irq [label=""];
+  irq -> end [label=""];
+  scope [label="Wishbone B4 Classic, byte addresses, single transfer, no pipelining, RTY or burst extensions.", shape="note", style="filled", fillcolor="#FFF7E5"];
+  scope -> cmd [label="", style="dashed", arrowhead="none", constraint="false"];
 }
