@@ -1,0 +1,432 @@
+// Single-channel memory-to-memory DMA with a register interface on Wishbone.
+// The memory port uses the bus clock and shares its reset.
+
+module peripheral_dma_wb #(
+    parameter int WB_WORD_ADDRESSING = 0,
+    parameter logic [31:0] BASE_ADDR = 32'h00000000
+) (
+    input logic clk_i,
+    input logic rst_i,
+
+    // Level interrupt from enabled completion or error flags.
+    output logic irq,
+
+    // Wishbone bus interface.
+    input logic [31:0] adr_i,
+    input logic [31:0] dat_i,
+    input logic [3:0] sel_i,
+    input logic we_i,
+    input logic cyc_i,
+    input logic stb_i,
+    output logic [31:0] dat_o,
+    output logic ack_o,
+    output logic err_o,
+
+    // Memory requests use aligned byte addresses and little-endian write strobes.
+    // Keep the response valid until ready. Return one response per accepted request.
+    // Reset the memory peer with the DMA to discard outstanding transactions.
+    output logic mem_req_valid,
+    input  logic mem_req_ready,
+    output logic mem_req_write,
+    output logic [31:0] mem_req_addr,
+    output logic [31:0] mem_req_wdata,
+    output logic [3:0] mem_req_wstrb,
+    input  logic mem_rsp_valid,
+    output logic mem_rsp_ready,
+    input  logic [31:0] mem_rsp_rdata,
+    input  logic mem_rsp_error
+);
+    typedef logic [31:0] word_t;
+    localparam int WINDOW_SIZE = 32;
+
+    // Byte offsets from BASE_ADDR. Program SRC, DST, and LENGTH, then write START.
+    // Addresses and lengths are in bytes. A zero-length transfer completes without memory traffic.
+    localparam int REG_SRC       =  0;  // R/W: source byte address.
+    localparam int REG_DST       =  4;  // R/W: destination byte address.
+    localparam int REG_LENGTH    =  8;  // R/W: number of bytes to copy.
+    localparam int REG_COMMAND   = 12;  // W: bit 0 starts a transfer; reads return zero.
+    localparam int REG_STATUS    = 16;  // R: busy, done, error in bits 0, 1, 2. Done/error are W1C.
+    localparam int REG_IRQ_EN    = 20;  // R/W: interrupt enables for done and error in bits 0 and 1.
+    localparam int REG_REMAINING = 24;  // R: bytes without a successful write response.
+    localparam int REG_FAULT     = 28;  // R: byte address of the failed access or invalid range.
+
+    localparam int RESP_OKAY   = 0;
+    localparam int RESP_SLVERR = 2;
+    localparam int RESP_DECERR = 3;
+
+    typedef enum logic [2:0] {
+        IDLE, READ_REQUEST, READ_RESPONSE, WRITE_REQUEST, WRITE_RESPONSE
+    } phase_t;
+
+    typedef struct packed {
+        word_t source;
+        word_t destination;
+        word_t length;
+        word_t remaining;
+        word_t source_cursor;
+        word_t dest_cursor;
+        word_t write_data;
+        word_t fault_addr;
+        phase_t phase;
+        logic reverse;
+        logic done;
+        logic error;
+        logic [1:0] irq_enable;
+
+    } state_t;
+
+    typedef struct packed {
+        word_t data;
+        int err;
+    } result_t;
+
+    function automatic word_t word(input int n);
+        return word_t'(n);
+    endfunction
+
+    function automatic word_t shl(input word_t v, input int n);
+        return v << n;
+    endfunction
+
+    function automatic int pow2(input int n);
+        return 32'd1 << n;
+    endfunction
+
+    function automatic int field(input word_t v, input int lo, input int width);
+        return int'((v >> lo) & ((32'h1 << width) - 1));
+    endfunction
+
+    function automatic int bitval(input int n, input int k);
+        return (n >> k) & 1;
+    endfunction
+
+    function automatic bit has(input int n, input int k);
+        return bitval(n, k) == 1;
+    endfunction
+
+    function automatic word_t byte_mask(input int m);
+        word_t v;
+        v = word(0);
+        for (int k = 0; k < 4; k++) begin
+            if (has(m, k)) begin
+                v = (v | shl(word(255), (8 * k)));
+            end
+        end
+        return v;
+    endfunction
+
+    function automatic int iand(input int a, b);
+        return a & b;
+    endfunction
+
+    function automatic int lanes(input word_t addr, input int size);
+        int lo;
+        int n;
+        if (((size < 0) || (size > 2))) begin
+            return 0;
+        end
+        lo = field(addr, 0, 2);
+        n = pow2(size);
+        if ((iand(lo, (n - 1)) != 0)) begin
+            return 0;
+        end
+        return ((pow2(n) - 1) * pow2(lo));
+    endfunction
+
+    // The elaboration check prevents address-space wrap in the register window.
+    function automatic int decode(input word_t addr);
+        word_t delta;
+        delta = addr - BASE_ADDR;
+        if (delta >= word(WINDOW_SIZE))
+            return -1;
+        return int'(delta & 32'hFFFFFFFC);
+    endfunction
+
+    function automatic bit irq_active(input state_t s);
+        return (s.done && s.irq_enable[0]) || (s.error && s.irq_enable[1]);
+    endfunction
+
+    function automatic word_t peek_reg(input state_t s, input int offset);
+        case (offset)
+            REG_SRC:       return s.source;
+            REG_DST:       return s.destination;
+            REG_LENGTH:    return s.length;
+            REG_STATUS:    return {29'b0, s.error, s.done, (s.phase != IDLE)};
+            REG_IRQ_EN:    return word(int'(s.irq_enable));
+            REG_REMAINING: return s.remaining;
+            REG_FAULT:     return s.fault_addr;
+            default:       return '0;
+        endcase
+    endfunction
+
+    function automatic bit range_valid(input word_t addr, input word_t length);
+        return (33'(addr) + 33'(length)) <= 33'h100000000;
+    endfunction
+
+    // Overlapping ranges are copied backward when DST is above SRC.
+    // An invalid range sets ERROR without issuing a memory request.
+    task automatic start_dma(inout state_t s);
+        s.done = 1'b0;
+        s.error = 1'b0;
+        s.fault_addr = '0;
+        s.remaining = s.length;
+        s.phase = IDLE;
+        if (s.length == 0)
+            s.done = 1'b1;
+        else if (!range_valid(s.source, s.length)) begin
+            s.error = 1'b1;
+            s.fault_addr = s.source;
+        end else if (!range_valid(s.destination, s.length)) begin
+            s.error = 1'b1;
+            s.fault_addr = s.destination;
+        end else begin
+            s.reverse = (s.destination > s.source) && ((s.destination - s.source) < s.length);
+            s.source_cursor = s.reverse ? s.source + (s.length - 1) : s.source;
+            s.dest_cursor = s.reverse ? s.destination + (s.length - 1) : s.destination;
+            s.phase = READ_REQUEST;
+        end
+    endtask
+
+    // Merge only enabled byte lanes. The descriptor stays fixed while busy.
+    task automatic access_reg(
+        inout state_t s,
+        input word_t addr,
+        input int wr,
+        input word_t data,
+        input int mask,
+        output result_t result
+    );
+        int offset;
+        word_t enabled, value;
+        result = '{data: '0, err: RESP_OKAY};
+        offset = decode(addr);
+        if (offset < 0) begin
+            result.err = RESP_DECERR;
+            return;
+        end
+        enabled = byte_mask(mask);
+        if (wr == 0) begin
+            result.data = peek_reg(s, offset) & enabled;
+            return;
+        end
+        if (mask == 0)
+            return;
+
+        value = (peek_reg(s, offset) & ~enabled) | (data & enabled);
+        case (offset)
+            REG_SRC, REG_DST, REG_LENGTH: begin
+                if (s.phase != IDLE)
+                    result.err = RESP_SLVERR;
+                else begin
+                    case (offset)
+                        REG_SRC: s.source = value;
+                        REG_DST: s.destination = value;
+                        default: s.length = value;
+                    endcase
+                end
+            end
+            REG_COMMAND: begin
+                if (value[0]) begin
+                    if (s.phase != IDLE)
+                        result.err = RESP_SLVERR;
+                    else
+                        start_dma(s);
+                end
+            end
+            REG_STATUS: begin
+                if ((mask & 1) != 0) begin
+                    if (data[1]) s.done = 1'b0;
+                    if (data[2]) s.error = 1'b0;
+                end
+            end
+            REG_IRQ_EN: s.irq_enable = value[1:0];
+            default: result.err = RESP_SLVERR;
+        endcase
+    endtask
+
+    // Use a whole-word beat when both cursors cover the same number of aligned bytes.
+    // Otherwise read a word, extract the selected byte, and write with one byte strobe.
+    function automatic bit full_word(input state_t s);
+        logic [1:0] edge_lane;
+        edge_lane = s.reverse ? 2'd3 : 2'd0;
+        return (s.remaining >= 4) &&
+               (s.source_cursor[1:0] == edge_lane) && (s.dest_cursor[1:0] == edge_lane);
+    endfunction
+
+    // Advance only on accepted memory requests and responses. A start written this
+    // cycle enters READ_REQUEST at the next edge and cannot consume a handshake early.
+    task automatic tick_dma(
+        inout state_t s,
+        input state_t current,
+        input bit req_ready,
+        input bit rsp_valid,
+        input bit rsp_error,
+        input word_t rsp_data
+    );
+        word_t amount;
+        case (current.phase)
+            READ_REQUEST: if (req_ready) s.phase = READ_RESPONSE;
+            READ_RESPONSE: if (rsp_valid) begin
+                if (rsp_error) begin
+                    s.fault_addr = current.source_cursor;
+                    s.error = 1'b1;
+                    s.phase = IDLE;
+                end else begin
+                    if (full_word(current))
+                        s.write_data = rsp_data;
+                    else
+                        s.write_data = ((rsp_data >> (8 * int'(current.source_cursor[1:0]))) & 32'hFF)
+                                       << (8 * int'(current.dest_cursor[1:0]));
+                    s.phase = WRITE_REQUEST;
+                end
+            end
+            WRITE_REQUEST: if (req_ready) s.phase = WRITE_RESPONSE;
+            WRITE_RESPONSE: if (rsp_valid) begin
+                if (rsp_error) begin
+                    s.fault_addr = current.dest_cursor;
+                    s.error = 1'b1;
+                    s.phase = IDLE;
+                end else begin
+                    amount = full_word(current) ? 32'd4 : 32'd1;
+                    s.remaining = current.remaining - amount;
+                    if (s.remaining == 0) begin
+                        s.done = 1'b1;
+                        s.phase = IDLE;
+                    end else begin
+                        s.source_cursor = current.reverse ? current.source_cursor - amount
+                                                          : current.source_cursor + amount;
+                        s.dest_cursor = current.reverse ? current.dest_cursor - amount
+                                                        : current.dest_cursor + amount;
+                        s.phase = READ_REQUEST;
+                    end
+                end
+            end
+            default: begin end
+        endcase
+    endtask
+
+    function automatic state_t reset_state();
+        return '0;
+    endfunction
+
+    state_t q, next_state;
+
+    // Validate the complete DMA register window.
+    initial begin
+        assert (BASE_ADDR[1:0] == 2'b00)
+            else $fatal(1, "BASE_ADDR must be word aligned");
+        assert (33'(BASE_ADDR) + 33'(WINDOW_SIZE) <= 33'h100000000)
+            else $fatal(1, "DMA register window exceeds the address space");
+        assert (WB_WORD_ADDRESSING == 0 || WB_WORD_ADDRESSING == 1)
+            else $fatal(1, "WB_WORD_ADDRESSING must be 0 or 1");
+    end
+
+    // Drive the external memory port from registered state so requests stay stable
+    // under backpressure. The model waits for a response before issuing another request.
+    always_comb begin : memory_port
+        mem_req_valid = 1'b0;
+        mem_req_write = 1'b0;
+        mem_req_addr  = '0;
+        mem_req_wdata = '0;
+        mem_req_wstrb = '0;
+        mem_rsp_ready = 1'b0;
+        if (rst_i == 1'b0) begin
+            case (q.phase)
+                READ_REQUEST: begin
+                    mem_req_valid = 1'b1;
+                    mem_req_addr = {q.source_cursor[31:2], 2'b00};
+                end
+                WRITE_REQUEST: begin
+                    mem_req_valid = 1'b1;
+                    mem_req_write = 1'b1;
+                    mem_req_addr = {q.dest_cursor[31:2], 2'b00};
+                    mem_req_wdata = q.write_data;
+                    mem_req_wstrb = full_word(q) ? 4'b1111 : (4'b0001 << q.dest_cursor[1:0]);
+                end
+                READ_RESPONSE, WRITE_RESPONSE: mem_rsp_ready = 1'b1;
+                default: begin end
+            endcase
+        end
+    end
+
+    // Drive bus and interrupt outputs and compute the next state from the current clock cycle.
+    always_comb begin : next_logic
+        state_t s;
+        result_t res;
+        word_t addr;
+        bit valid;
+        int p_rst_i;
+        int p_irq;
+        word_t p_adr_i;
+        word_t p_dat_i;
+        int p_sel_i;
+        int p_we_i;
+        int p_cyc_i;
+        int p_stb_i;
+        word_t p_dat_o;
+        int p_ack_o;
+        int p_err_o;
+
+        p_rst_i = int'(rst_i);
+        p_irq = 0;
+        p_adr_i = adr_i;
+        p_dat_i = dat_i;
+        p_sel_i = int'(sel_i);
+        p_we_i = int'(we_i);
+        p_cyc_i = int'(cyc_i);
+        p_stb_i = int'(stb_i);
+        p_dat_o = word(0);
+        p_ack_o = 0;
+        p_err_o = 0;
+        s = q;
+        res.data = word(0);
+        res.err = RESP_OKAY;
+        if ((p_rst_i == 1)) begin
+            s = reset_state();
+        end else begin
+            p_irq = int'(irq_active(s));
+
+            // Classic Wishbone: ACK or ERR terminates the selected transfer at the edge.
+            if (((p_cyc_i == 1) && (p_stb_i == 1))) begin
+                addr = p_adr_i;
+                res.err = RESP_SLVERR;
+                res.data = word(0);
+                valid = 1'b1;
+                // Convert a word address to bytes and reject overflow.
+                if ((WB_WORD_ADDRESSING == 1)) begin
+                    if ((field(addr, 30, 2) != 0)) begin
+                        valid = 1'b0;
+                    end
+                    addr = shl(addr, 2);
+                end
+                if ((valid && (lanes(addr, 2) != 0))) begin
+                    access_reg(s, addr, p_we_i, p_dat_i, p_sel_i, res);
+                end
+                p_dat_o = res.data;
+                if ((res.err == RESP_OKAY)) begin
+                    p_ack_o = 1;
+                end else begin
+                    p_err_o = 1;
+                end
+            end
+
+            // Apply handshakes from the memory outputs driven by the current state.
+            tick_dma(s, q, mem_req_ready, mem_rsp_valid, mem_rsp_error, mem_rsp_rdata);
+        end
+
+        // Publish the updated state and interface outputs.
+        next_state = s;
+        irq = (p_irq != 0);
+        dat_o = p_dat_o;
+        ack_o = (p_ack_o != 0);
+        err_o = (p_err_o != 0);
+    end
+
+    // Commit the next state on the clock edge and apply the interface reset.
+    always_ff @(posedge clk_i) begin
+        if (rst_i == 1'b1)
+            q <= reset_state();
+        else
+            q <= next_state;
+    end
+endmodule
