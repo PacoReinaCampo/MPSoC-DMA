@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
+##              MPSoC-DMA CPU                                                    ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,21 +42,34 @@
 ##                                                                               ##
 ###################################################################################
 
-read_verilog -sv ../../../../rtl/verilog/bb/core/fuse/msp430_sync_cell.sv
-read_verilog -sv ../../../../rtl/verilog/bb/core/main/msp430_uart.sv
+set sources [list \
+  ../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv \
+  ../../../../rtl/verilog/code/pkg/peripheral/bb/peripheral_bb_pkg.sv \
+  ../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv \
+  ../../../../rtl/verilog/code/peripheral/bb/peripheral_dma_interface_bb.sv \
+  ../../../../rtl/verilog/code/peripheral/bb/peripheral_dma_initiator_req_bb.sv \
+  ../../../../rtl/verilog/code/peripheral/bb/peripheral_dma_initiator_nocres_bb.sv \
+  ../../../../rtl/verilog/code/peripheral/bb/peripheral_dma_initiator_bb.sv \
+  ../../../../rtl/verilog/code/peripheral/bb/peripheral_dma_target_bb.sv \
+  ../../../../rtl/verilog/code/peripheral/bb/peripheral_dma_top_bb.sv]
 
-read_verilog -sv mpsoc_uart_synthesis.sv
-
+read_verilog -sv $sources
 read_xdc system.xdc
 
-synth_design -part xc7z020-clg484-1 -top mpsoc_uart_synthesis
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_dma_top_bb
 
 opt_design
 place_design
 route_design
 
-report_utilization
-report_timing
+report_utilization -file utilization.rpt
+report_timing_summary -file timing.rpt
 
 write_edif -force system.edif
-write_bitstream -force system.bit
+write_checkpoint -force system.dcp
+
+close_project
+source package.tcl

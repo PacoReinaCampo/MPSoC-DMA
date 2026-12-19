@@ -100,6 +100,8 @@ module peripheral_dma_interface_wb #(
   always @(*) begin
     if (wb_if_addr_i[4:0] == 5'h14) begin
       wb_if_dat_o = {31'h0, done[if_valid_pos]};
+    end else begin
+      wb_if_dat_o = {DATA_WIDTH{1'b0}};
     end
   end
 

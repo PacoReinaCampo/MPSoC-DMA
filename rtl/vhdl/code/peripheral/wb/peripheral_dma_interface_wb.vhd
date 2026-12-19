@@ -108,6 +108,8 @@ begin
   begin
     if (wb_if_addr_i(4 downto 0) = "10100") then
       wb_if_dat_o <= ((DATA_WIDTH-1 downto 1 => '0') & done(to_integer(unsigned(wb_if_addr_i(TABLE_ENTRIES_PTRWIDTH+4 downto 5)))));
+    else
+      wb_if_dat_o <= (others => '0');
     end if;
   end process;
 

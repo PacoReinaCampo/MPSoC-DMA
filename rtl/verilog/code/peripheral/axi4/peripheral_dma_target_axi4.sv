@@ -115,6 +115,8 @@ module peripheral_dma_target_axi4 #(
   wire                                   buf_valid;
   reg                                    buf_ready;
 
+  localparam STATE_R2L_GETSIZE = 4'b1010;
+
   // FSM state
   reg     [             STATE_WIDTH-1:0] state;
   reg     [             STATE_WIDTH-1:0] nxt_state;
@@ -285,7 +287,6 @@ module peripheral_dma_target_axi4 #(
         buf_ready             = 1'b1;
         nxt_end_of_request    = buf_flit[PACKET_REQ_LAST];
         nxt_src_tile          = buf_flit[SOURCE_MSB:SOURCE_LSB];
-        nxt_resp_wsize        = buf_flit[SIZE_MSB-2:SIZE_LSB];
         nxt_packet_id         = buf_flit[PACKET_ID_MSB:PACKET_ID_LSB];
         nxt_noc_resp_wcounter = 0;
         nxt_axi4_resp_count   = 1;
@@ -297,7 +298,7 @@ module peripheral_dma_target_axi4 #(
           if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_L2R_REQ) begin
             nxt_state = STATE_L2R_GETADDR;
           end else if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_R2L_REQ) begin
-            nxt_state = STATE_R2L_GETLADDR;
+            nxt_state = STATE_R2L_GETSIZE;
           end else begin
             nxt_state = STATE_IDLE;
           end
@@ -365,6 +366,11 @@ module peripheral_dma_target_axi4 #(
         end
       end
       // R2L handling
+      STATE_R2L_GETSIZE: begin
+        buf_ready      = 1'b1;
+        nxt_resp_wsize = buf_flit[SIZE_MSB-2:SIZE_LSB];
+        nxt_state      = buf_valid ? STATE_R2L_GETLADDR : STATE_R2L_GETSIZE;
+      end
       STATE_R2L_GETLADDR: begin
         buf_ready   = 1'b1;
         nxt_address = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
@@ -393,12 +399,12 @@ module peripheral_dma_target_axi4 #(
         noc_out_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB]   = PACKET_TYPE_R2L_RESP;
 
         if ((noc_resp_wcounter + (NOC_PACKET_SIZE - 2)) < resp_wsize) begin
-          noc_out_flit[SIZE_MSB:SIZE_LSB] = 7'd120;
+          noc_out_flit[PACKET_RESP_LAST-1:0] = NOC_PACKET_SIZE - 2;
           noc_out_flit[PACKET_RESP_LAST]  = 1'b0;
           nxt_noc_resp_packet_wsize       = NOC_PACKET_SIZE - 2;
           nxt_noc_resp_packet_wcount      = 5'd1;
         end else begin
-          noc_out_flit[SIZE_MSB:SIZE_LSB] = resp_wsize - noc_resp_wcounter;
+          noc_out_flit[PACKET_RESP_LAST-1:0] = resp_wsize - noc_resp_wcounter;
           noc_out_flit[PACKET_RESP_LAST]  = 1'b1;
           nxt_noc_resp_packet_wsize       = resp_wsize - noc_resp_wcounter;
           nxt_noc_resp_packet_wcount      = 5'd1;

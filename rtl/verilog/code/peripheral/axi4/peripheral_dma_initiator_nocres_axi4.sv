@@ -193,17 +193,14 @@ module peripheral_dma_initiator_nocres_axi4 #(
             ctrl_done_pos = nxt_resp_id;
             nxt_state     = STATE_IDLE;
           end else if (buf_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB] == PACKET_TYPE_R2L_RESP) begin
-            nxt_state = STATE_GET_SIZE;
+            // The response header already contains the packet size.
+            nxt_state = STATE_GET_ADDR;
           end else begin
             nxt_state = STATE_IDLE;
           end
         end else begin
           nxt_state = STATE_IDLE;
         end
-      end
-      STATE_GET_SIZE: begin
-        buf_ready = 1'b1;
-        nxt_state = STATE_GET_ADDR;
       end
       STATE_GET_ADDR: begin
         buf_ready        = 1'b1;

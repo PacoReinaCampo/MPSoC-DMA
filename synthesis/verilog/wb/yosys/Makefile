@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
+##              MPSoC-DMA CPU                                                    ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,10 +42,29 @@
 ##                                                                               ##
 ###################################################################################
 
+SV2V ?= sv2v
+export PATH := $(PATH):$(HOME)/.local/bin
+
+SOURCES = ../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv \
+          ../../../../rtl/verilog/code/pkg/peripheral/wb/peripheral_wb_pkg.sv \
+          ../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv \
+          ../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv \
+          ../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv \
+          ../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv \
+          ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_interface_wb.sv \
+          ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_req_wb.sv \
+          ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_nocres_wb.sv \
+          ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_wb.sv \
+          ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_target_wb.sv \
+          ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_top_wb.sv
+
+.PHONY: all synthesize clean
+
 all: synthesize
 
 synthesize:
+	$(SV2V) -DSYNTHESIS --top=peripheral_dma_top_wb $(SOURCES) > system.v
 	yosys -s system.ys
 
 clean:
-	rm -rf *.edif
+	rm -f system.v system.edif abc.history

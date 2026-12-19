@@ -79,7 +79,7 @@ architecture rtl of peripheral_dma_packet_buffer is
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
-  type M_FIFO_DEPTH_FLIT_WIDTH is array (FIFO_DEPTH downto 0) of std_logic_vector(FLIT_WIDTH-1 downto 0);
+  type M_FIFO_DEPTH_FLIT_WIDTH is array (FIFO_DEPTH-1 downto 0) of std_logic_vector(FLIT_WIDTH-1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Variables

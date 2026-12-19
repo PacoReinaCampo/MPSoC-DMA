@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
+##              MPSoC-DMA CPU                                                    ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,10 +42,29 @@
 ##                                                                               ##
 ###################################################################################
 
+SV2V ?= sv2v
+export PATH := $(PATH):$(HOME)/.local/bin
+
+SOURCES = ../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv \
+          ../../../../rtl/verilog/code/pkg/peripheral/apb4/peripheral_apb4_pkg.sv \
+          ../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv \
+          ../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv \
+          ../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv \
+          ../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv \
+          ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_interface_apb4.sv \
+          ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_req_apb4.sv \
+          ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_nocres_apb4.sv \
+          ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_apb4.sv \
+          ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_target_apb4.sv \
+          ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_top_apb4.sv
+
+.PHONY: all synthesize clean
+
 all: synthesize
 
 synthesize:
+	$(SV2V) -DSYNTHESIS --top=peripheral_dma_top_apb4 $(SOURCES) > system.v
 	yosys -s system.ys
 
 clean:
-	rm -rf *.edif
+	rm -f system.v system.edif abc.history

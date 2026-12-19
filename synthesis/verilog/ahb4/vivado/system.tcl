@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-UARRT CPU                                                  ##
+##              MPSoC-DMA CPU                                                    ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,25 +42,34 @@
 ##                                                                               ##
 ###################################################################################
 
-read_verilog -sv ../../../../rtl/verilog/ahb4/core/mpsoc_bridge_apb2ahb.sv
-read_verilog -sv ../../../../rtl/verilog/ahb4/core/mpsoc_ahb4_uart.sv
-read_verilog -sv ../../../../rtl/verilog/ahb4/core/mpsoc_uart_fifo.sv
-read_verilog -sv ../../../../rtl/verilog/ahb4/core/mpsoc_uart_interrupt.sv
-read_verilog -sv ../../../../rtl/verilog/ahb4/core/mpsoc_uart_rx.sv
-read_verilog -sv ../../../../rtl/verilog/ahb4/core/mpsoc_uart_tx.sv
+set sources [list \
+  ../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv \
+  ../../../../rtl/verilog/code/pkg/peripheral/ahb4/peripheral_ahb4_pkg.sv \
+  ../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv \
+  ../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_interface_ahb4.sv \
+  ../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_req_ahb4.sv \
+  ../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_nocres_ahb4.sv \
+  ../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_initiator_ahb4.sv \
+  ../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_target_ahb4.sv \
+  ../../../../rtl/verilog/code/peripheral/ahb4/peripheral_dma_top_ahb4.sv]
 
-read_verilog -sv mpsoc_uart_synthesis.sv
-
+read_verilog -sv $sources
 read_xdc system.xdc
 
-synth_design -part xc7z020-clg484-1 -include_dirs ../../../../rtl/verilog/ahb4/pkg -top mpsoc_uart_synthesis
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_dma_top_ahb4
 
 opt_design
 place_design
 route_design
 
-report_utilization
-report_timing
+report_utilization -file utilization.rpt
+report_timing_summary -file timing.rpt
 
 write_edif -force system.edif
-write_bitstream -force system.bit
+write_checkpoint -force system.dcp
+
+close_project
+source package.tcl

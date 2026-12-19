@@ -306,13 +306,13 @@ begin
         noc_out_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB)   <= PACKET_TYPE_L2R_REQ;
         if ((unsigned(noc_req_counter)+to_unsigned(NOC_PACKET_SIZE-2, DMA_REQFIELD_SIZE_WIDTH)) < unsigned(req_size_sgn)) then
           -- This is not the last packet in the request (NOC_PACKET_SIZE-2)
-          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(to_unsigned(NOC_PACKET_SIZE-2, SIZE_MSB-SIZE_LSB+1));
+          noc_out_flit(PACKET_REQ_LAST-1 downto 0) <= std_logic_vector(to_unsigned(NOC_PACKET_SIZE-2, PACKET_REQ_LAST));
           noc_out_flit(PACKET_REQ_LAST)          <= '0';
           nxt_noc_req_packet_size                <= std_logic_vector(to_unsigned(NOC_PACKET_SIZE-2, 5));
           -- count is the current transfer number
           nxt_noc_req_packet_count               <= std_logic_vector(to_unsigned(1, 5));
         else    -- This is the last packet in the request
-          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(resize(unsigned(req_size_sgn), SIZE_WIDTH)-unsigned(noc_req_counter));
+          noc_out_flit(PACKET_REQ_LAST-1 downto 0) <= std_logic_vector(resize(unsigned(req_size_sgn)-unsigned(noc_req_counter), PACKET_REQ_LAST));
           noc_out_flit(PACKET_REQ_LAST)          <= '1';
           nxt_noc_req_packet_size                <= std_logic_vector(resize(unsigned(req_size_sgn)-unsigned(noc_req_counter), 5));
           -- count is the current transfer number

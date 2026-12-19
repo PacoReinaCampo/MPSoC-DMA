@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-UART CPU                                                   ##
+##              MPSoC-DMA CPU                                                    ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,28 +42,34 @@
 ##                                                                               ##
 ###################################################################################
 
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_raminfr.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart_peripheral_bridge.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart_receiver.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart_regs.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart_rfifo.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart_sync_flops.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart_tfifo.sv
-read_verilog -sv ../../../../rtl/verilog/wb/core/mpsoc_wb_uart_transmitter.sv
+set sources [list \
+  ../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv \
+  ../../../../rtl/verilog/code/pkg/peripheral/wb/peripheral_wb_pkg.sv \
+  ../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv \
+  ../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_interface_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_req_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_nocres_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_initiator_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_target_wb.sv \
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_dma_top_wb.sv]
 
-read_verilog -sv mpsoc_uart_synthesis.sv
-
+read_verilog -sv $sources
 read_xdc system.xdc
 
-synth_design -part xc7z020-clg484-1 -include_dirs ../../../../rtl/verilog/wb/pkg -top mpsoc_uart_synthesis
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_dma_top_wb
 
 opt_design
 place_design
 route_design
 
-report_utilization
-report_timing
+report_utilization -file utilization.rpt
+report_timing_summary -file timing.rpt
 
 write_edif -force system.edif
-write_bitstream -force system.bit
+write_checkpoint -force system.dcp
+
+close_project
+source package.tcl

@@ -43,7 +43,24 @@
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 @echo off
-call ../../../../settings64_yosys.bat
+cd /d "%~dp0" || exit /b 1
+call ..\..\..\..\settings64_yosys.bat
+
+if not defined SV2V set "SV2V=sv2v"
+"%SV2V%" -DSYNTHESIS --top=peripheral_dma_top_apb4 ^
+  ../../../../rtl/verilog/code/pkg/core/peripheral_dma_pkg.sv ^
+  ../../../../rtl/verilog/code/pkg/peripheral/apb4/peripheral_apb4_pkg.sv ^
+  ../../../../rtl/verilog/code/core/peripheral_arbiter_rr.sv ^
+  ../../../../rtl/verilog/code/core/peripheral_dma_packet_buffer.sv ^
+  ../../../../rtl/verilog/code/core/peripheral_dma_request_table.sv ^
+  ../../../../rtl/verilog/code/core/peripheral_dma_initiator_nocreq.sv ^
+  ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_interface_apb4.sv ^
+  ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_req_apb4.sv ^
+  ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_nocres_apb4.sv ^
+  ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_initiator_apb4.sv ^
+  ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_target_apb4.sv ^
+  ../../../../rtl/verilog/code/peripheral/apb4/peripheral_dma_top_apb4.sv > system.v
+if errorlevel 1 exit /b 1
 
 yosys -s system.ys
-pause
+exit /b %errorlevel%

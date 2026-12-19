@@ -246,14 +246,14 @@ module peripheral_dma_initiator_nocreq #(
         noc_out_flit[PACKET_TYPE_MSB:PACKET_TYPE_LSB]   = PACKET_TYPE_L2R_REQ;
         if ((noc_req_counter + (NOC_PACKET_SIZE - 2)) < req_size) begin
           // This is not the last packet in the request (NOC_PACKET_SIZE-2)
-          noc_out_flit[SIZE_MSB:SIZE_LSB] = NOC_PACKET_SIZE - 2;
+          noc_out_flit[PACKET_REQ_LAST-1:0] = NOC_PACKET_SIZE - 2;
           noc_out_flit[PACKET_REQ_LAST]   = 1'b0;
           nxt_noc_req_packet_size         = NOC_PACKET_SIZE - 2;
           // count is the current transfer number
           nxt_noc_req_packet_count        = 5'd1;
         end else begin
           // This is the last packet in the request
-          noc_out_flit[SIZE_MSB:SIZE_LSB] = req_size - noc_req_counter;
+          noc_out_flit[PACKET_REQ_LAST-1:0] = req_size - noc_req_counter;
           noc_out_flit[PACKET_REQ_LAST]   = 1'b1;
           nxt_noc_req_packet_size         = req_size - noc_req_counter;
           // count is the current transfer number

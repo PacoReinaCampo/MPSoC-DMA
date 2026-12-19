@@ -9,7 +9,7 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-UART CPU                                                   ##
+##              MPSoC-DMA CPU                                                    ##
 ##              Synthesis Test Makefile                                          ##
 ##                                                                               ##
 ###################################################################################
@@ -42,27 +42,35 @@
 ##                                                                               ##
 ###################################################################################
 
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/apb4/pkg/mpsoc_uart_apb4_pkg.vhd
+set sources [list \
+  ../../../../rtl/vhdl/code/pkg/core/vhdl_pkg.vhd \
+  ../../../../rtl/vhdl/code/pkg/core/peripheral_dma_pkg.vhd \
+  ../../../../rtl/vhdl/code/pkg/peripheral/apb4/peripheral_apb4_pkg.vhd \
+  ../../../../rtl/vhdl/code/core/peripheral_arbiter_rr.vhd \
+  ../../../../rtl/vhdl/code/core/peripheral_dma_packet_buffer.vhd \
+  ../../../../rtl/vhdl/code/core/peripheral_dma_request_table.vhd \
+  ../../../../rtl/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd \
+  ../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_interface_apb4.vhd \
+  ../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_req_apb4.vhd \
+  ../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_nocres_apb4.vhd \
+  ../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_initiator_apb4.vhd \
+  ../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_target_apb4.vhd \
+  ../../../../rtl/vhdl/code/peripheral/apb4/peripheral_dma_top_apb4.vhd]
 
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/apb4/core/mpsoc_bridge_apb2ahb.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/apb4/core/mpsoc_apb4_uart.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/apb4/core/mpsoc_uart_fifo.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/apb4/core/mpsoc_uart_interrupt.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/apb4/core/mpsoc_uart_rx.vhd
-read_vhdl -vhdl2008 ../../../../rtl/vhdl/apb4/core/mpsoc_uart_tx.vhd
-
-read_vhdl -vhdl2008 mpsoc_uart_synthesis.vhd
-
+read_vhdl -vhdl2008 $sources
 read_xdc system.xdc
 
-synth_design -part xc7z020-clg484-1 -top mpsoc_uart_synthesis
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_dma_top_apb4
 
 opt_design
 place_design
 route_design
 
-report_utilization
-report_timing
+report_utilization -file utilization.rpt
+report_timing_summary -file timing.rpt
 
 write_edif -force system.edif
-write_bitstream -force system.bit
+write_checkpoint -force system.dcp
+
+close_project
+source package.tcl

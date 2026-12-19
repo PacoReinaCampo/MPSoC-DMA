@@ -238,16 +238,14 @@ begin
             ctrl_done_pos <= buf_flit(PACKET_ID_LSB+TABLE_ENTRIES_PTRWIDTH-1 downto PACKET_ID_LSB);
             nxt_state     <= STATE_IDLE;
           elsif (buf_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB) = PACKET_TYPE_R2L_RESP) then
-            nxt_state <= STATE_GET_SIZE;
+            -- The response header already contains the packet size.
+            nxt_state <= STATE_GET_ADDR;
           else
             nxt_state <= STATE_IDLE;
           end if;
         else
           nxt_state <= STATE_IDLE;
         end if;
-      when "011" =>
-        buf_ready <= '1';
-        nxt_state <= STATE_GET_ADDR;
       when "001" =>
         buf_ready        <= '1';
         nxt_resp_address <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);

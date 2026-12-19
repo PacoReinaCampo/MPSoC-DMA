@@ -160,6 +160,8 @@ architecture rtl of peripheral_dma_target_axi4 is
   signal buf_valid : std_logic;
   signal buf_ready : std_logic;
 
+  constant STATE_R2L_GETSIZE : std_logic_vector(3 downto 0) := "1010";
+
   signal state     : std_logic_vector(STATE_WIDTH-1 downto 0);
   signal nxt_state : std_logic_vector(STATE_WIDTH-1 downto 0);
 
@@ -340,7 +342,6 @@ begin
         buf_ready             <= '1';
         nxt_end_of_request    <= buf_flit(PACKET_REQ_LAST);
         nxt_src_tile          <= buf_flit(SOURCE_MSB downto SOURCE_LSB);
-        nxt_resp_wsize        <= std_logic_vector(resize(unsigned(buf_flit(SIZE_MSB-2 downto SIZE_LSB)), DMA_REQFIELD_SIZE_WIDTH-2));
         nxt_packet_id         <= buf_flit(PACKET_ID_MSB downto PACKET_ID_LSB);
         nxt_noc_resp_wcounter <= (others => '0');
         nxt_axi4_resp_count   <= std_logic_vector(to_unsigned(1, DMA_RESPFIELD_SIZE_WIDTH-2));
@@ -352,7 +353,7 @@ begin
           if (buf_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB) = PACKET_TYPE_L2R_REQ) then
             nxt_state <= STATE_L2R_GETADDR;
           elsif (buf_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB) = PACKET_TYPE_R2L_REQ) then
-            nxt_state <= STATE_R2L_GETLADDR;
+            nxt_state <= STATE_R2L_GETSIZE;
           else
             nxt_state <= STATE_IDLE;
           end if;
@@ -415,6 +416,14 @@ begin
           nxt_state <= STATE_L2R_SENDRESP;
         end if;
       -- R2L handling
+      when STATE_R2L_GETSIZE =>
+        buf_ready      <= '1';
+        nxt_resp_wsize <= buf_flit(SIZE_MSB-2 downto SIZE_LSB);
+        if (buf_valid = '1') then
+          nxt_state <= STATE_R2L_GETLADDR;
+        else
+          nxt_state <= STATE_R2L_GETSIZE;
+        end if;
       when "0101" =>
         buf_ready   <= '1';
         nxt_address <= buf_flit(FLIT_CONTENT_MSB downto FLIT_CONTENT_LSB);
@@ -441,12 +450,12 @@ begin
         noc_out_flit(PACKET_TYPE_MSB downto PACKET_TYPE_LSB)   <= PACKET_TYPE_R2L_RESP;
 
         if (resize(unsigned(noc_resp_wcounter), DMA_REQFIELD_SIZE_WIDTH-2) + to_unsigned(NOC_PACKET_SIZE-2, DMA_REQFIELD_SIZE_WIDTH-2) < unsigned(resp_wsize)) then
-          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(to_unsigned(120, SIZE_WIDTH));
+          noc_out_flit(PACKET_RESP_LAST-1 downto 0) <= std_logic_vector(to_unsigned(NOC_PACKET_SIZE-2, PACKET_RESP_LAST));
           noc_out_flit(PACKET_RESP_LAST)         <= '0';
           nxt_noc_resp_packet_wsize              <= std_logic_vector(to_unsigned(NOC_PACKET_SIZE-2, 5));
           nxt_noc_resp_packet_wcount             <= "00001";
         else
-          noc_out_flit(SIZE_MSB downto SIZE_LSB) <= std_logic_vector(resize(unsigned(resp_wsize) - resize(unsigned(noc_resp_wcounter), DMA_REQFIELD_SIZE_WIDTH-2), SIZE_WIDTH));
+          noc_out_flit(PACKET_RESP_LAST-1 downto 0) <= std_logic_vector(resize(unsigned(resp_wsize) - unsigned(noc_resp_wcounter), PACKET_RESP_LAST));
           noc_out_flit(PACKET_RESP_LAST)         <= '1';
           nxt_noc_resp_packet_wsize              <= std_logic_vector(resize(unsigned(resp_wsize) - resize(unsigned(noc_resp_wcounter), DMA_REQFIELD_SIZE_WIDTH-2), 5));
           nxt_noc_resp_packet_wcount             <= "00001";
