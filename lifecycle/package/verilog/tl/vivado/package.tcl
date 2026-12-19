@@ -43,7 +43,24 @@
 ###################################################################################
 
 # Package the TileLink peripheral and its RTL sources.
-set ip_dir [file normalize ../ip]
+set script_dir [file dirname [file normalize [info script]]]
+set ip_dir [file normalize $script_dir/../ip]
+set rtl_dir [file normalize $script_dir/../../../../../rtl]
+
+set sources [list \
+  $rtl_dir/verilog/code/pkg/core/peripheral_dma_pkg.sv \
+  $rtl_dir/verilog/code/pkg/peripheral/tl/peripheral_tl_pkg.sv \
+  $rtl_dir/verilog/code/core/peripheral_arbiter_rr.sv \
+  $rtl_dir/verilog/code/core/peripheral_dma_packet_buffer.sv \
+  $rtl_dir/verilog/code/core/peripheral_dma_request_table.sv \
+  $rtl_dir/verilog/code/core/peripheral_dma_initiator_nocreq.sv \
+  $rtl_dir/verilog/code/peripheral/tl/peripheral_dma_interface_tl.sv \
+  $rtl_dir/verilog/code/peripheral/tl/peripheral_dma_initiator_req_tl.sv \
+  $rtl_dir/verilog/code/peripheral/tl/peripheral_dma_initiator_nocres_tl.sv \
+  $rtl_dir/verilog/code/peripheral/tl/peripheral_dma_initiator_tl.sv \
+  $rtl_dir/verilog/code/peripheral/tl/peripheral_dma_target_tl.sv \
+  $rtl_dir/verilog/code/peripheral/tl/peripheral_dma_top_tl.sv]
+
 file mkdir $ip_dir/src
 set top peripheral_dma_tl_verilog
 

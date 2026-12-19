@@ -42,10 +42,28 @@
 ##                                                                               ##
 ###################################################################################
 
-# Package the APB4 peripheral and its RTL sources.
-set ip_dir [file normalize ../ip]
+# Package the TileLink peripheral and its RTL sources.
+set script_dir [file dirname [file normalize [info script]]]
+set ip_dir [file normalize $script_dir/../ip]
+set rtl_dir [file normalize $script_dir/../../../../../rtl]
+
+set sources [list \
+  $rtl_dir/vhdl/code/pkg/core/vhdl_pkg.vhd \
+  $rtl_dir/vhdl/code/pkg/core/peripheral_dma_pkg.vhd \
+  $rtl_dir/vhdl/code/pkg/peripheral/tl/peripheral_tl_pkg.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_arbiter_rr.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_dma_packet_buffer.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_dma_request_table.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_dma_interface_tl.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_dma_initiator_req_tl.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_dma_initiator_nocres_tl.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_dma_initiator_tl.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_dma_target_tl.vhd \
+  $rtl_dir/vhdl/code/peripheral/tl/peripheral_dma_top_tl.vhd]
+
 file mkdir $ip_dir/src
-set top peripheral_dma_apb4_vhdl
+set top peripheral_dma_tl_vhdl
 
 create_project -in_memory -part xc7z020clg484-1
 set_property target_language VHDL [current_project]
@@ -65,8 +83,8 @@ update_compile_order -fileset sources_1
 ipx::package_project -root_dir $ip_dir -vendor queenfield.tech -library peripheral -taxonomy /UserIP -force_update_compile_order -force
 set core [ipx::current_core]
 set_property name $top $core
-set_property display_name {MPSoC DMA APB4 (VHDL)} $core
-set_property description {DMA with APB4 interfaces} $core
+set_property display_name {MPSoC DMA TL (VHDL)} $core
+set_property description {DMA with TileLink interfaces} $core
 
 # Replace inferred interfaces with the exact port maps of this configuration.
 foreach item [ipx::get_bus_interfaces -of_objects $core] {
@@ -79,56 +97,66 @@ foreach item [ipx::get_address_spaces -of_objects $core] {
   ipx::remove_address_space [get_property name $item] $core
 }
 
-foreach name {s_apb4} {
+foreach name {s_tl} {
   set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv xilinx.com:interface:apb:1.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:apb4_rtl:1.0 $bus
+  set_property bus_type_vlnv queenfield.tech:interface:tl:1.0 $bus
+  set_property abstraction_type_vlnv queenfield.tech:interface:tl_rtl:1.0 $bus
   set_property interface_mode slave $bus
   foreach {logical physical} {
-    PSEL            psel
-    PENABLE         penable
-    PADDR           paddr
-    PWRITE          pwrite
-    PWDATA          pwdata
-    PSTRB           pstrb
-    PPROT           pprot
-    PRDATA          prdata
-    PREADY          pready
-    PSLVERR         pslverr
+    A_OPCODE        a_opcode
+    A_PARAM         a_param
+    A_SIZE          a_size
+    A_SOURCE        a_source
+    A_ADDRESS       a_address
+    A_MASK          a_mask
+    A_DATA          a_data
+    A_CORRUPT       a_corrupt
+    A_VALID         a_valid
+    A_READY         a_ready
+    D_OPCODE        d_opcode
+    D_PARAM         d_param
+    D_SIZE          d_size
+    D_SOURCE        d_source
+    D_SINK          d_sink
+    D_DENIED        d_denied
+    D_DATA          d_data
+    D_CORRUPT       d_corrupt
+    D_VALID         d_valid
+    D_READY         d_ready
   } {
     set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
   }
-  set map [ipx::add_memory_map $name $core]
-  set_property slave_memory_map_ref $name $bus
-  set block [ipx::add_address_block reg0 $map]
-  set_property base_address 0 $block
-  set_property width 32 $block
-  set_property range 4096 $block
 }
 
-foreach name {m_apb4} {
+foreach name {m_tl} {
   set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv xilinx.com:interface:apb:1.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:apb4_rtl:1.0 $bus
+  set_property bus_type_vlnv queenfield.tech:interface:tl:1.0 $bus
+  set_property abstraction_type_vlnv queenfield.tech:interface:tl_rtl:1.0 $bus
   set_property interface_mode master $bus
   foreach {logical physical} {
-    PSEL            psel
-    PENABLE         penable
-    PADDR           paddr
-    PWRITE          pwrite
-    PWDATA          pwdata
-    PSTRB           pstrb
-    PPROT           pprot
-    PRDATA          prdata
-    PREADY          pready
-    PSLVERR         pslverr
+    A_OPCODE        a_opcode
+    A_PARAM         a_param
+    A_SIZE          a_size
+    A_SOURCE        a_source
+    A_ADDRESS       a_address
+    A_MASK          a_mask
+    A_DATA          a_data
+    A_CORRUPT       a_corrupt
+    A_VALID         a_valid
+    A_READY         a_ready
+    D_OPCODE        d_opcode
+    D_PARAM         d_param
+    D_SIZE          d_size
+    D_SOURCE        d_source
+    D_SINK          d_sink
+    D_DENIED        d_denied
+    D_DATA          d_data
+    D_CORRUPT       d_corrupt
+    D_VALID         d_valid
+    D_READY         d_ready
   } {
     set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
   }
-  set space [ipx::add_address_space $name $core]
-  set_property master_address_space_ref $name $bus
-  set_property width 32 $space
-  set_property range 4294967296 $space
 }
 
 set reset [ipx::add_bus_interface rst $core]
@@ -143,7 +171,7 @@ set_property bus_type_vlnv xilinx.com:signal:clock:1.0 $clock
 set_property abstraction_type_vlnv xilinx.com:signal:clock_rtl:1.0 $clock
 set_property interface_mode slave $clock
 set_property physical_name clk [ipx::add_port_map CLK $clock]
-set_property value m_apb4:s_apb4 [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
+set_property value m_tl:s_tl [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
 set_property value rst [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
 
 # The wrapper and its dependencies use VHDL-2008.

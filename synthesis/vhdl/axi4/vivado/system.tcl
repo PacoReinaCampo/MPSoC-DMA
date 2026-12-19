@@ -58,10 +58,9 @@ set sources [list \
   ../../../../rtl/vhdl/code/peripheral/axi4/peripheral_dma_top_axi4.vhd]
 
 read_vhdl -vhdl2008 $sources
-read_vhdl -vhdl2008 ../ip/src/peripheral_dma_axi4_vhdl.vhd
 read_xdc system.xdc
 
-synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_dma_axi4_vhdl
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_dma_top_axi4
 
 opt_design
 place_design
@@ -74,4 +73,3 @@ write_edif -force system.edif
 write_checkpoint -force system.dcp
 
 close_project
-source package.tcl

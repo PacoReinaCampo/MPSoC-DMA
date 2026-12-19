@@ -42,10 +42,26 @@
 ##                                                                               ##
 ###################################################################################
 
-# Package the APB4 peripheral and its RTL sources.
-set ip_dir [file normalize ../ip]
+# Package the Wishbone peripheral and its RTL sources.
+set script_dir [file dirname [file normalize [info script]]]
+set ip_dir [file normalize $script_dir/../ip]
+set rtl_dir [file normalize $script_dir/../../../../../rtl]
+
+set sources [list \
+  $rtl_dir/verilog/code/pkg/core/peripheral_dma_pkg.sv \
+  $rtl_dir/verilog/code/core/peripheral_arbiter_rr.sv \
+  $rtl_dir/verilog/code/core/peripheral_dma_packet_buffer.sv \
+  $rtl_dir/verilog/code/core/peripheral_dma_request_table.sv \
+  $rtl_dir/verilog/code/core/peripheral_dma_initiator_nocreq.sv \
+  $rtl_dir/verilog/code/peripheral/wb/peripheral_dma_interface_wb.sv \
+  $rtl_dir/verilog/code/peripheral/wb/peripheral_dma_initiator_req_wb.sv \
+  $rtl_dir/verilog/code/peripheral/wb/peripheral_dma_initiator_nocres_wb.sv \
+  $rtl_dir/verilog/code/peripheral/wb/peripheral_dma_initiator_wb.sv \
+  $rtl_dir/verilog/code/peripheral/wb/peripheral_dma_target_wb.sv \
+  $rtl_dir/verilog/code/peripheral/wb/peripheral_dma_top_wb.sv]
+
 file mkdir $ip_dir/src
-set top peripheral_dma_apb4_verilog
+set top peripheral_dma_wb_verilog
 
 create_project -in_memory -part xc7z020clg484-1
 set_property target_language Verilog [current_project]
@@ -63,8 +79,8 @@ update_compile_order -fileset sources_1
 ipx::package_project -root_dir $ip_dir -vendor queenfield.tech -library peripheral -taxonomy /UserIP -force_update_compile_order -force
 set core [ipx::current_core]
 set_property name $top $core
-set_property display_name {MPSoC DMA APB4 (Verilog)} $core
-set_property description {DMA with APB4 interfaces} $core
+set_property display_name {MPSoC DMA WB (Verilog)} $core
+set_property description {DMA with Wishbone interfaces} $core
 
 # Replace inferred interfaces with the exact port maps of this configuration.
 foreach item [ipx::get_bus_interfaces -of_objects $core] {
@@ -77,56 +93,46 @@ foreach item [ipx::get_address_spaces -of_objects $core] {
   ipx::remove_address_space [get_property name $item] $core
 }
 
-foreach name {s_apb4} {
+foreach name {s_wb} {
   set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv xilinx.com:interface:apb:1.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:apb4_rtl:1.0 $bus
+  set_property bus_type_vlnv queenfield.tech:interface:wb:1.0 $bus
+  set_property abstraction_type_vlnv queenfield.tech:interface:wb_rtl:1.0 $bus
   set_property interface_mode slave $bus
   foreach {logical physical} {
-    PSEL            psel
-    PENABLE         penable
-    PADDR           paddr
-    PWRITE          pwrite
-    PWDATA          pwdata
-    PSTRB           pstrb
-    PPROT           pprot
-    PRDATA          prdata
-    PREADY          pready
-    PSLVERR         pslverr
+    ADR             adr
+    DAT_MOSI        dat_mosi
+    CYC             cyc
+    STB             stb
+    WE              we
+    DAT_MISO        dat_miso
+    ACK             ack
+    ERR             err
+    RTY             rty
   } {
     set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
   }
-  set map [ipx::add_memory_map $name $core]
-  set_property slave_memory_map_ref $name $bus
-  set block [ipx::add_address_block reg0 $map]
-  set_property base_address 0 $block
-  set_property width 32 $block
-  set_property range 4096 $block
 }
 
-foreach name {m_apb4} {
+foreach name {m_wb} {
   set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv xilinx.com:interface:apb:1.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:apb4_rtl:1.0 $bus
+  set_property bus_type_vlnv queenfield.tech:interface:wb:1.0 $bus
+  set_property abstraction_type_vlnv queenfield.tech:interface:wb_rtl:1.0 $bus
   set_property interface_mode master $bus
   foreach {logical physical} {
-    PSEL            psel
-    PENABLE         penable
-    PADDR           paddr
-    PWRITE          pwrite
-    PWDATA          pwdata
-    PSTRB           pstrb
-    PPROT           pprot
-    PRDATA          prdata
-    PREADY          pready
-    PSLVERR         pslverr
+    ADR             adr
+    DAT_MOSI        dat_mosi
+    CYC             cyc
+    STB             stb
+    SEL             sel
+    WE              we
+    CAB             cab
+    CTI             cti
+    BTE             bte
+    DAT_MISO        dat_miso
+    ACK             ack
   } {
     set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
   }
-  set space [ipx::add_address_space $name $core]
-  set_property master_address_space_ref $name $bus
-  set_property width 32 $space
-  set_property range 4294967296 $space
 }
 
 set reset [ipx::add_bus_interface rst $core]
@@ -141,7 +147,7 @@ set_property bus_type_vlnv xilinx.com:signal:clock:1.0 $clock
 set_property abstraction_type_vlnv xilinx.com:signal:clock_rtl:1.0 $clock
 set_property interface_mode slave $clock
 set_property physical_name clk [ipx::add_port_map CLK $clock]
-set_property value m_apb4:s_apb4 [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
+set_property value m_wb:s_wb [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
 set_property value rst [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
 
 ipx::create_xgui_files $core

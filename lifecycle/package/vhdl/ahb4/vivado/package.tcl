@@ -42,10 +42,28 @@
 ##                                                                               ##
 ###################################################################################
 
-# Package the Wishbone peripheral and its RTL sources.
-set ip_dir [file normalize ../ip]
+# Package the AHB4 peripheral and its RTL sources.
+set script_dir [file dirname [file normalize [info script]]]
+set ip_dir [file normalize $script_dir/../ip]
+set rtl_dir [file normalize $script_dir/../../../../../rtl]
+
+set sources [list \
+  $rtl_dir/vhdl/code/pkg/core/vhdl_pkg.vhd \
+  $rtl_dir/vhdl/code/pkg/core/peripheral_dma_pkg.vhd \
+  $rtl_dir/vhdl/code/pkg/peripheral/ahb4/peripheral_ahb4_pkg.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_arbiter_rr.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_dma_packet_buffer.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_dma_request_table.vhd \
+  $rtl_dir/vhdl/code/core/peripheral_dma_initiator_nocreq.vhd \
+  $rtl_dir/vhdl/code/peripheral/ahb4/peripheral_dma_interface_ahb4.vhd \
+  $rtl_dir/vhdl/code/peripheral/ahb4/peripheral_dma_initiator_req_ahb4.vhd \
+  $rtl_dir/vhdl/code/peripheral/ahb4/peripheral_dma_initiator_nocres_ahb4.vhd \
+  $rtl_dir/vhdl/code/peripheral/ahb4/peripheral_dma_initiator_ahb4.vhd \
+  $rtl_dir/vhdl/code/peripheral/ahb4/peripheral_dma_target_ahb4.vhd \
+  $rtl_dir/vhdl/code/peripheral/ahb4/peripheral_dma_top_ahb4.vhd]
+
 file mkdir $ip_dir/src
-set top peripheral_dma_wb_vhdl
+set top peripheral_dma_ahb4_vhdl
 
 create_project -in_memory -part xc7z020clg484-1
 set_property target_language VHDL [current_project]
@@ -65,8 +83,8 @@ update_compile_order -fileset sources_1
 ipx::package_project -root_dir $ip_dir -vendor queenfield.tech -library peripheral -taxonomy /UserIP -force_update_compile_order -force
 set core [ipx::current_core]
 set_property name $top $core
-set_property display_name {MPSoC DMA WB (VHDL)} $core
-set_property description {DMA with Wishbone interfaces} $core
+set_property display_name {MPSoC DMA AHB4 (VHDL)} $core
+set_property description {DMA with AHB4 interfaces} $core
 
 # Replace inferred interfaces with the exact port maps of this configuration.
 foreach item [ipx::get_bus_interfaces -of_objects $core] {
@@ -79,43 +97,47 @@ foreach item [ipx::get_address_spaces -of_objects $core] {
   ipx::remove_address_space [get_property name $item] $core
 }
 
-foreach name {s_wb} {
+foreach name {s_ahb4} {
   set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv queenfield.tech:interface:wb:1.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:wb_rtl:1.0 $bus
+  set_property bus_type_vlnv queenfield.tech:interface:ahb4_simple:1.0 $bus
+  set_property abstraction_type_vlnv queenfield.tech:interface:ahb4_simple_rtl:1.0 $bus
   set_property interface_mode slave $bus
   foreach {logical physical} {
-    ADR             adr
-    DAT_MOSI        dat_mosi
-    CYC             cyc
-    STB             stb
-    WE              we
-    DAT_MISO        dat_miso
-    ACK             ack
-    ERR             err
-    RTY             rty
+    HSEL            hsel
+    HADDR           haddr
+    HWDATA          hwdata
+    HWRITE          hwrite
+    HSIZE           hsize
+    HBURST          hburst
+    HPROT           hprot
+    HTRANS          htrans
+    HMASTLOCK       hmastlock
+    HRDATA          hrdata
+    HREADY          hreadyout
+    HRESP           hresp
   } {
     set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
   }
 }
 
-foreach name {m_wb} {
+foreach name {m_ahb4} {
   set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv queenfield.tech:interface:wb:1.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:wb_rtl:1.0 $bus
+  set_property bus_type_vlnv queenfield.tech:interface:ahb4_simple:1.0 $bus
+  set_property abstraction_type_vlnv queenfield.tech:interface:ahb4_simple_rtl:1.0 $bus
   set_property interface_mode master $bus
   foreach {logical physical} {
-    ADR             adr
-    DAT_MOSI        dat_mosi
-    CYC             cyc
-    STB             stb
-    SEL             sel
-    WE              we
-    CAB             cab
-    CTI             cti
-    BTE             bte
-    DAT_MISO        dat_miso
-    ACK             ack
+    HSEL            hsel
+    HADDR           haddr
+    HWDATA          hwdata
+    HWRITE          hwrite
+    HSIZE           hsize
+    HBURST          hburst
+    HPROT           hprot
+    HTRANS          htrans
+    HMASTLOCK       hmastlock
+    HRDATA          hrdata
+    HREADY          hready
+    HRESP           hresp
   } {
     set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
   }
@@ -133,7 +155,7 @@ set_property bus_type_vlnv xilinx.com:signal:clock:1.0 $clock
 set_property abstraction_type_vlnv xilinx.com:signal:clock_rtl:1.0 $clock
 set_property interface_mode slave $clock
 set_property physical_name clk [ipx::add_port_map CLK $clock]
-set_property value m_wb:s_wb [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
+set_property value m_ahb4:s_ahb4 [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
 set_property value rst [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
 
 # The wrapper and its dependencies use VHDL-2008.
