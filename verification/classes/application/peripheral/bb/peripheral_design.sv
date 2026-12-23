@@ -40,7 +40,9 @@
 
 import peripheral_bb_pkg::*;
 
+// Expose the two-tile DMA test wrapper on the configuration bus.
 module peripheral_design (
+  // Clock and reset for synchronous transfers.
   input  logic        clk,
   input  logic        rst,
   input  logic [31:0] bb_addr_i,
@@ -49,8 +51,14 @@ module peripheral_design (
   input  logic        bb_we_i,
   output logic [31:0] bb_dout_o
 );
-  peripheral_dma_dut dut (
-    .clk(clk), .rst(rst), .bb_addr_i(bb_addr_i), .bb_din_i(bb_din_i),
-    .bb_en_i(bb_en_i), .bb_we_i(bb_we_i), .bb_dout_o(bb_dout_o)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_dma_dut u_dut (
+    .clk      (clk),
+    .rst      (rst),
+    .bb_addr_i(bb_addr_i),
+    .bb_din_i (bb_din_i),
+    .bb_en_i  (bb_en_i),
+    .bb_we_i  (bb_we_i),
+    .bb_dout_o(bb_dout_o)
   );
 endmodule

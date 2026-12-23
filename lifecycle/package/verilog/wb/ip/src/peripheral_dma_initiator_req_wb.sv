@@ -41,13 +41,17 @@
 
 import peripheral_dma_pkg::*;
 
+// Read local memory for outgoing transfers and queue the returned data.
 module peripheral_dma_initiator_req_wb #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // Wishbone address, data and transfer controls for the request engine.
   output reg [ADDR_WIDTH-1:0] wb_req_adr_o,
   output     [DATA_WIDTH-1:0] wb_req_dat_o,
   output     [           3:0] wb_req_sel_o,
@@ -59,6 +63,7 @@ module peripheral_dma_initiator_req_wb #(
   input      [DATA_WIDTH-1:0] wb_req_dat_i,
   input                       wb_req_ack_i,
 
+  // Request payload and transfer controls.
   input                                req_start,
   input                                req_is_l2r,
   input  [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size,
@@ -74,21 +79,21 @@ module peripheral_dma_initiator_req_wb #(
 
   // Wishbone state machine
   localparam WB_REQ_WIDTH = 2;
-  localparam WB_REQ_IDLE = 2'b00;
-  localparam WB_REQ_DATA = 2'b01;
-  localparam WB_REQ_WAIT = 2'b10;
+  localparam STATE_WB_REQ_IDLE = 2'b00;
+  localparam STATE_WB_REQ_DATA = 2'b01;
+  localparam STATE_WB_REQ_WAIT = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
   // State logic
-  reg     [           WB_REQ_WIDTH-1:0] wb_req_state;
-  reg     [           WB_REQ_WIDTH-1:0] nxt_wb_req_state;
+  reg [WB_REQ_WIDTH-1:0] wb_req_state;
+  reg [WB_REQ_WIDTH-1:0] nxt_wb_req_state;
 
   // Counter for the state machine for loaded words
-  reg     [DMA_REQFIELD_SIZE_WIDTH-3:0] wb_req_count;
-  reg     [DMA_REQFIELD_SIZE_WIDTH-3:0] nxt_wb_req_count;
+  reg [DMA_REQFIELD_SIZE_WIDTH-3:0] wb_req_count;
+  reg [DMA_REQFIELD_SIZE_WIDTH-3:0] nxt_wb_req_count;
 
   // The wishbone data fetch and the NoC interface are seperated by a FIFO.
   // This FIFO relaxes problems with bursts and their termination and decouples
@@ -103,28 +108,29 @@ module peripheral_dma_initiator_req_wb #(
   // should be stored and not discarded. Finally, there is one
   // element in the FIFO that is the normal timing decoupling.
 
-  reg     [             DATA_WIDTH-1:0] data_fifo                                     [0:2];  // data storage
-  wire                                  data_fifo_pop;  // NoC pops
-  reg                                   data_fifo_push;  // WB pushes
+  reg  [DATA_WIDTH-1:0] data_fifo                    [0:2];  // data storage
+  wire                  data_fifo_pop;  // NoC pops
+  reg                   data_fifo_push;  // WB pushes
 
-  wire    [             DATA_WIDTH-1:0] data_fifo_out;  // Current first element
-  wire    [             DATA_WIDTH-1:0] data_fifo_in;  // Push element
+  wire [DATA_WIDTH-1:0] data_fifo_out;  // Current first element
+  wire [DATA_WIDTH-1:0] data_fifo_in;  // Push element
   // Shift register for current position (4th bit is full mark)
-  reg     [                        3:0] data_fifo_pos;
+  reg  [           3:0] data_fifo_pos;
 
-  wire                                  data_fifo_empty;  // FIFO empty
-  wire                                  data_fifo_ready;  // FIFO accepts new elements
+  wire data_fifo_empty;  // FIFO empty
+  wire data_fifo_ready;  // FIFO accepts new elements
 
-  integer                               i;
+  // Loop indices for the local data path.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
   // Connect the fifo signals to the ports
-  assign data_fifo_pop   = req_data_ready;
-  assign req_data_valid  = ~data_fifo_empty;
-  assign req_data        = data_fifo_out;
+  assign data_fifo_pop  = req_data_ready;
+  assign req_data_valid = ~data_fifo_empty;
+  assign req_data       = data_fifo_out;
 
   assign data_fifo_empty = data_fifo_pos[0];  // Empty when pushing to first one
   assign data_fifo_out   = data_fifo[0];  // First element is out
@@ -134,7 +140,7 @@ module peripheral_dma_initiator_req_wb #(
   assign data_fifo_ready = ~|data_fifo_pos[3:2];
 
   // FIFO position pointer logic
-  always @(posedge clk) begin
+  always @(posedge clk) begin : p_update_fifo_position
     if (rst) begin
       data_fifo_pos <= 4'b001;
     end else begin
@@ -153,7 +159,7 @@ module peripheral_dma_initiator_req_wb #(
   end
 
   // FIFO data shifting logic
-  always @(posedge clk) begin : data_fifo_shift
+  always @(posedge clk) begin : p_data_fifo_shift
     // Iterate all fifo elements, starting from lowest
     for (i = 0; i < 3; i = i + 1) begin
       if (data_fifo_pop) begin
@@ -196,18 +202,18 @@ module peripheral_dma_initiator_req_wb #(
   assign data_fifo_in = wb_req_dat_i;
 
   // Next state, wishbone combinatorial signals and counting
-  always @(*) begin
+  always @(*) begin : p_decode_transfer
     // Signal defaults
     nxt_wb_req_count = wb_req_count;
     wb_req_stb_o     = 1'b0;
     wb_req_cyc_o     = 1'b0;
     data_fifo_push   = 1'b0;
 
-    wb_req_adr_o     = 32'hx;
-    wb_req_cti_o     = 3'b000;
+    wb_req_adr_o = 32'hx;
+    wb_req_cti_o = 3'b000;
 
     case (wb_req_state)
-      WB_REQ_IDLE: begin
+      STATE_WB_REQ_IDLE: begin
         // We are idle'ing
 
         // Always reset counter
@@ -217,13 +223,13 @@ module peripheral_dma_initiator_req_wb #(
           // start when new request is handled and it is a L2R
           // request. Direct transition to data fetching from bus,
           // as the FIFO is always empty at this point.
-          nxt_wb_req_state = WB_REQ_DATA;
+          nxt_wb_req_state = STATE_WB_REQ_DATA;
         end else begin
           // otherwise keep idle'ing
-          nxt_wb_req_state = WB_REQ_IDLE;
+          nxt_wb_req_state = STATE_WB_REQ_IDLE;
         end
       end
-      WB_REQ_DATA: begin
+      STATE_WB_REQ_DATA: begin
         // We get data from the bus
 
         // Signal cycle and strobe. We do bursts, but don't insert
@@ -254,39 +260,39 @@ module peripheral_dma_initiator_req_wb #(
 
           if (wb_req_count == req_size - 1) begin
             // This was the last word
-            nxt_wb_req_state = WB_REQ_IDLE;
+            nxt_wb_req_state = STATE_WB_REQ_IDLE;
           end else if (data_fifo_ready) begin
             // when FIFO can still get data, we stay here
-            nxt_wb_req_state = WB_REQ_DATA;
+            nxt_wb_req_state = STATE_WB_REQ_DATA;
           end else begin
             // .. otherwise we wait for FIFO to become ready
-            nxt_wb_req_state = WB_REQ_WAIT;
+            nxt_wb_req_state = STATE_WB_REQ_WAIT;
           end
         end else begin  // if (wb_req_ack_i)
           // ..otherwise we still wait for the acknowledgement
-          nxt_wb_req_state = WB_REQ_DATA;
+          nxt_wb_req_state = STATE_WB_REQ_DATA;
         end
       end
-      WB_REQ_WAIT: begin
+      STATE_WB_REQ_WAIT: begin
         // Waiting for FIFO to accept new data
         if (data_fifo_ready) begin
           // FIFO ready, restart burst
-          nxt_wb_req_state = WB_REQ_DATA;
+          nxt_wb_req_state = STATE_WB_REQ_DATA;
         end else begin
           // wait
-          nxt_wb_req_state = WB_REQ_WAIT;
+          nxt_wb_req_state = STATE_WB_REQ_WAIT;
         end
       end
       default: begin
-        nxt_wb_req_state = WB_REQ_IDLE;
+        nxt_wb_req_state = STATE_WB_REQ_IDLE;
       end
     endcase
   end
 
   // Sequential part of the state machine
-  always @(posedge clk) begin
+  always @(posedge clk) begin : p_register_transfer
     if (rst) begin
-      wb_req_state <= WB_REQ_IDLE;
+      wb_req_state <= STATE_WB_REQ_IDLE;
       wb_req_count <= 0;
     end else begin
       wb_req_state <= nxt_wb_req_state;

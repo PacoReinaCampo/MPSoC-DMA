@@ -38,28 +38,40 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Pass observed transactions to the checking path.
 class peripheral_uvm_monitor extends uvm_monitor;
   `uvm_component_utils(peripheral_uvm_monitor)
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
   uvm_analysis_port #(peripheral_uvm_sequence_item) item_collect_port;
 
-  function new(string name = "monitor", uvm_component parent = null);
+  // Initialize the UVM monitor instance.
+  function new(input string name = "monitor",  // UVM instance name.
+               input uvm_component parent = null  // Parent component in the UVM hierarchy.
+                 );
     super.new(name, parent);
     item_collect_port = new("item_collect_port", this);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Construct components and obtain the configuration needed by this component.
+  function void build_phase(
+  // Current UVM phase supplied by the scheduler.
+                            uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Forward completed transactions for checking.
+  task run_phase(
+  // Current UVM phase supplied by the scheduler.
+                 uvm_phase phase);
+    // Observed sample used for comparison.
     peripheral_uvm_sequence_item obs;
     forever begin
       @(posedge vif.pclk);
       if (vif.presetn && vif.psel && vif.penable && vif.pready) begin
-        obs = peripheral_uvm_sequence_item::type_id::create("obs");
+        obs          = peripheral_uvm_sequence_item::type_id::create("obs");
         obs.addr     = vif.paddr;
         obs.is_write = vif.pwrite;
         obs.strb     = vif.pstrb;

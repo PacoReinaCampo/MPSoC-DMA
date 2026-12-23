@@ -40,7 +40,9 @@
 
 import peripheral_wb_pkg::*;
 
+// Expose the two-tile DMA test wrapper on the configuration bus.
 module peripheral_design (
+  // Clock and reset for synchronous transfers.
   input  logic        wb_clk_i,
   input  logic        wb_rst_i,
   input  logic [31:0] wb_adr_i,
@@ -56,10 +58,21 @@ module peripheral_design (
   output logic        wb_err_o,
   output logic        wb_rty_o
 );
-  peripheral_dma_dut dut (
-    .wb_clk_i(wb_clk_i), .wb_rst_i(wb_rst_i), .wb_adr_i(wb_adr_i), .wb_dat_i(wb_dat_i),
-    .wb_sel_i(wb_sel_i), .wb_we_i(wb_we_i), .wb_cyc_i(wb_cyc_i), .wb_stb_i(wb_stb_i),
-    .wb_cti_i(wb_cti_i), .wb_bte_i(wb_bte_i), .wb_dat_o(wb_dat_o), .wb_ack_o(wb_ack_o),
-    .wb_err_o(wb_err_o), .wb_rty_o(wb_rty_o)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_dma_dut u_dut (
+    .wb_clk_i(wb_clk_i),
+    .wb_rst_i(wb_rst_i),
+    .wb_adr_i(wb_adr_i),
+    .wb_dat_i(wb_dat_i),
+    .wb_sel_i(wb_sel_i),
+    .wb_we_i (wb_we_i),
+    .wb_cyc_i(wb_cyc_i),
+    .wb_stb_i(wb_stb_i),
+    .wb_cti_i(wb_cti_i),
+    .wb_bte_i(wb_bte_i),
+    .wb_dat_o(wb_dat_o),
+    .wb_ack_o(wb_ack_o),
+    .wb_err_o(wb_err_o),
+    .wb_rty_o(wb_rty_o)
   );
 endmodule

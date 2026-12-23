@@ -1,14 +1,15 @@
+// Declare the bus pins for the master model. This shell contains no transfer logic.
 module peripheral_bfm_master_tl #(
-  parameter TL_AW=32,                        // Address width in bits
-  parameter TL_DW=32,                        // Data width in bits
-  parameter TL_SRCW=8,                       // Source id width in bits
-  parameter TL_SINKW=1,                      // Sink id width in bits
-  parameter TL_DBW=(TL_DW>>3),               // Data mask width in bits
-  parameter TL_SZW=$clog2($clog2(TL_DBW)+1)  // Size width in bits
+  parameter TL_AW    = 32,                         // Address width in bits
+  parameter TL_DW    = 32,                         // Data width in bits
+  parameter TL_SRCW  = 8,                          // Source id width in bits
+  parameter TL_SINKW = 1,                          // Sink id width in bits
+  parameter TL_DBW   = (TL_DW >> 3),               // Data mask width in bits
+  parameter TL_SZW   = $clog2($clog2(TL_DBW) + 1)  // Size width in bits
 ) (
   // Global Signals
-  input  wire clk,
-  input  wire reset,
+  input wire clk,
+  input wire reset,
 
   // Channel A Signals (Mandatory)
   output reg  [         2:0] a_opcode,
@@ -51,7 +52,7 @@ module peripheral_bfm_master_tl #(
   output reg  [TL_SZW  -1:0] d_size,
   output reg  [TL_SRCW -1:0] d_source,
   output reg  [TL_SINKW-1:0] d_sink,
-  output reg                 d_denied
+  output reg                 d_denied,
   output reg  [TL_DW   -1:0] d_data,
   output reg                 d_corrupt,
   output reg                 d_valid,

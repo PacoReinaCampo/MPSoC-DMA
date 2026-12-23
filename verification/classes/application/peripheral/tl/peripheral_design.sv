@@ -40,7 +40,9 @@
 
 import peripheral_tl_pkg::*;
 
+// Expose the two-tile DMA test wrapper on the configuration bus.
 module peripheral_design (
+  // Clock and reset for synchronous transfers.
   input  logic               clk,
   input  logic               rst,
   input  logic [        2:0] a_opcode,
@@ -64,10 +66,29 @@ module peripheral_design (
   output logic               d_valid,
   input  logic               d_ready
 );
-  peripheral_dma_dut dut (
-    .clk(clk), .rst(rst), .a_opcode(a_opcode), .a_param(a_param), .a_size(a_size), .a_source(a_source),
-    .a_address(a_address), .a_mask(a_mask), .a_data(a_data), .a_corrupt(a_corrupt), .a_valid(a_valid), .a_ready(a_ready),
-    .d_opcode(d_opcode), .d_param(d_param), .d_size(d_size), .d_source(d_source), .d_sink(d_sink), .d_denied(d_denied),
-    .d_data(d_data), .d_corrupt(d_corrupt), .d_valid(d_valid), .d_ready(d_ready)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_dma_dut u_dut (
+    .clk      (clk),
+    .rst      (rst),
+    .a_opcode (a_opcode),
+    .a_param  (a_param),
+    .a_size   (a_size),
+    .a_source (a_source),
+    .a_address(a_address),
+    .a_mask   (a_mask),
+    .a_data   (a_data),
+    .a_corrupt(a_corrupt),
+    .a_valid  (a_valid),
+    .a_ready  (a_ready),
+    .d_opcode (d_opcode),
+    .d_param  (d_param),
+    .d_size   (d_size),
+    .d_source (d_source),
+    .d_sink   (d_sink),
+    .d_denied (d_denied),
+    .d_data   (d_data),
+    .d_corrupt(d_corrupt),
+    .d_valid  (d_valid),
+    .d_ready  (d_ready)
   );
 endmodule

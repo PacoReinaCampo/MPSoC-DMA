@@ -42,35 +42,44 @@
 
 import peripheral_dma_pkg::*;
 
+// Connect request tracking, initiator and target logic to the shared local bus.
 module peripheral_dma_top_wb #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16,
   parameter GENERATE_INTERRUPT     = 1
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // NoC request flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_req_flit,
   input                   noc_in_req_valid,
   output                  noc_in_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_res_flit,
   input                   noc_in_res_valid,
   output                  noc_in_res_ready,
 
+  // NoC request flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_req_flit,
   output                  noc_out_req_valid,
   input                   noc_out_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_res_flit,
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
 
+  // Wishbone address, data and transfer controls for the configuration port.
   input  [ADDR_WIDTH-1:0] wb_if_addr_i,
   input  [DATA_WIDTH-1:0] wb_if_dat_i,
   input                   wb_if_cyc_i,
@@ -81,6 +90,7 @@ module peripheral_dma_top_wb #(
   output                  wb_if_err_o,
   output                  wb_if_rty_o,
 
+  // Wishbone address, data and transfer controls for the bus.
   output reg [ADDR_WIDTH-1:0] wb_adr_o,
   output reg [DATA_WIDTH-1:0] wb_dat_o,
   output reg                  wb_cyc_o,
@@ -93,6 +103,7 @@ module peripheral_dma_top_wb #(
   input      [DATA_WIDTH-1:0] wb_dat_i,
   input                       wb_ack_i,
 
+  // Completion interrupt outputs.
   output [TABLE_ENTRIES-1:0] irq
 );
 
@@ -100,45 +111,52 @@ module peripheral_dma_top_wb #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam wb_arb_req = 2'b00;
-  localparam wb_arb_resp = 2'b01;
-  localparam wb_arb_target = 2'b10;
+  // State encodings for shared bus arbitration.
+  localparam STATE_WB_ARB_REQ = 2'b00;
+  localparam STATE_WB_ARB_RESP = 2'b01;
+  localparam STATE_WB_ARB_TARGET = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [            ADDR_WIDTH-1:0] wb_req_adr_o;
-  wire [            DATA_WIDTH-1:0] wb_req_dat_o;
-  wire                              wb_req_cyc_o;
-  wire                              wb_req_stb_o;
-  wire                              wb_req_we_o;
-  wire [                       3:0] wb_req_sel_o;
-  wire [                       2:0] wb_req_cti_o;
-  wire [                       1:0] wb_req_bte_o;
-  reg  [            DATA_WIDTH-1:0] wb_req_dat_i;
-  reg                               wb_req_ack_i;
+  // Wishbone address, data and transfer controls for the request engine.
+  wire [ADDR_WIDTH-1:0] wb_req_adr_o;
+  wire [DATA_WIDTH-1:0] wb_req_dat_o;
+  wire                  wb_req_cyc_o;
+  wire                  wb_req_stb_o;
+  wire                  wb_req_we_o;
+  wire [           3:0] wb_req_sel_o;
+  wire [           2:0] wb_req_cti_o;
+  wire [           1:0] wb_req_bte_o;
+  // Wishbone return data and completion signals for the request engine.
+  reg  [DATA_WIDTH-1:0] wb_req_dat_i;
+  reg                   wb_req_ack_i;
 
-  wire [            ADDR_WIDTH-1:0] wb_res_adr_o;
-  wire [            DATA_WIDTH-1:0] wb_res_dat_o;
-  wire                              wb_res_cyc_o;
-  wire                              wb_res_stb_o;
-  wire                              wb_res_we_o;
-  wire [                       3:0] wb_res_sel_o;
-  wire [                       2:0] wb_res_cti_o;
-  wire [                       1:0] wb_res_bte_o;
-  reg  [            DATA_WIDTH-1:0] wb_res_dat_i;
-  reg                               wb_res_ack_i;
+  // Wishbone address, data and transfer controls for the response engine.
+  wire [ADDR_WIDTH-1:0] wb_res_adr_o;
+  wire [DATA_WIDTH-1:0] wb_res_dat_o;
+  wire                  wb_res_cyc_o;
+  wire                  wb_res_stb_o;
+  wire                  wb_res_we_o;
+  wire [           3:0] wb_res_sel_o;
+  wire [           2:0] wb_res_cti_o;
+  wire [           1:0] wb_res_bte_o;
+  // Wishbone return data and completion signals for the response engine.
+  reg  [DATA_WIDTH-1:0] wb_res_dat_i;
+  reg                   wb_res_ack_i;
 
-  wire [            ADDR_WIDTH-1:0] wb_target_adr_o;
-  wire [            DATA_WIDTH-1:0] wb_target_dat_o;
-  wire                              wb_target_cyc_o;
-  wire                              wb_target_stb_o;
-  wire                              wb_target_we_o;
-  wire [                       2:0] wb_target_cti_o;
-  wire [                       1:0] wb_target_bte_o;
-  reg  [            DATA_WIDTH-1:0] wb_target_dat_i;
-  reg                               wb_target_ack_i;
+  // Wishbone address, data and transfer controls for the target engine.
+  wire [ADDR_WIDTH-1:0] wb_target_adr_o;
+  wire [DATA_WIDTH-1:0] wb_target_dat_o;
+  wire                  wb_target_cyc_o;
+  wire                  wb_target_stb_o;
+  wire                  wb_target_we_o;
+  wire [           2:0] wb_target_cti_o;
+  wire [           1:0] wb_target_bte_o;
+  // Wishbone return data and completion signals for the target engine.
+  reg  [DATA_WIDTH-1:0] wb_target_dat_i;
+  reg                   wb_target_ack_i;
 
   // Beginning of automatic wires (for undeclared instantiated-module outputs)
   wire                              ctrl_done_en;  // From initiator
@@ -158,29 +176,33 @@ module peripheral_dma_top_wb #(
   wire [                       3:0] wb_target_sel_o;  // From target
   // End of automatics
 
+  // Request table read and update addresses.
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_in_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_write_pos;
 
-  reg  [                       1:0] wb_arb;
-  reg  [                       1:0] nxt_wb_arb;
+  // Arbitration ownership and transfer activity for the shared bus.
+  reg [1:0] wb_arb;
+  reg [1:0] nxt_wb_arb;
 
-  wire                              wb_arb_active;
+  // Arbitration ownership and transfer activity for the shared bus.
+  wire wb_arb_active;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign wb_if_err_o       = 1'b0;
-  assign wb_if_rty_o       = 1'b0;
+  assign wb_if_err_o = 1'b0;
+  assign wb_if_rty_o = 1'b0;
 
   assign ctrl_out_read_pos = 0;
   assign ctrl_in_read_pos  = 0;
   assign ctrl_write_pos    = 0;
 
+  // Connect the dma interface wb interface.
   peripheral_dma_interface_wb #(
     .TILEID(TILEID)
-  ) dma_interface_wb (
+  ) u_dma_interface_wb (
     .clk(clk),
     .rst(rst),
 
@@ -205,9 +227,10 @@ module peripheral_dma_top_wb #(
     .done(done[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma request table interface.
   peripheral_dma_request_table #(
     .GENERATE_INTERRUPT(GENERATE_INTERRUPT)
-  ) dma_request_table (
+  ) u_dma_request_table (
     .clk(clk),
     .rst(rst),
 
@@ -233,9 +256,10 @@ module peripheral_dma_top_wb #(
     .irq(irq[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma initiator wb interface.
   peripheral_dma_initiator_wb #(
     .TILEID(TILEID)
-  ) dma_initiator_wb (
+  ) u_dma_initiator_wb (
     .clk(clk),
     .rst(rst),
 
@@ -278,10 +302,11 @@ module peripheral_dma_top_wb #(
     .wb_res_ack_i(wb_res_ack_i)
   );
 
+  // Connect the dma target wb interface.
   peripheral_dma_target_wb #(
     .TILEID         (TILEID),
     .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
-  ) dma_target_wb (
+  ) u_dma_target_wb (
     // Outputs
     .clk(clk),
     .rst(rst),
@@ -306,35 +331,39 @@ module peripheral_dma_top_wb #(
     .wb_ack_i(wb_target_ack_i)
   );
 
-  always @(posedge clk) begin
+  // Register ownership of the shared bus.
+  always @(posedge clk) begin : p_register_owner
     if (rst) begin
-      wb_arb <= wb_arb_target;
+      wb_arb <= STATE_WB_ARB_TARGET;
     end else begin
       wb_arb <= nxt_wb_arb;
     end
   end
 
-  assign wb_arb_active = ((wb_arb == wb_arb_req) & wb_req_cyc_o) | ((wb_arb == wb_arb_resp) & wb_res_cyc_o) | ((wb_arb == wb_arb_target) & wb_target_cyc_o);
+  assign wb_arb_active = ((wb_arb == STATE_WB_ARB_REQ) & wb_req_cyc_o) |
+    ((wb_arb == STATE_WB_ARB_RESP) & wb_res_cyc_o) | ((wb_arb == STATE_WB_ARB_TARGET) & wb_target_cyc_o);
 
-  always @(*) begin
+  // Select the next owner among request, response and target traffic.
+  always @(*) begin : p_arbitrate_bus
     if (wb_arb_active) begin
       nxt_wb_arb = wb_arb;
     end else begin
       if (wb_target_cyc_o) begin
-        nxt_wb_arb = wb_arb_target;
+        nxt_wb_arb = STATE_WB_ARB_TARGET;
       end else if (wb_res_cyc_o) begin
-        nxt_wb_arb = wb_arb_resp;
+        nxt_wb_arb = STATE_WB_ARB_RESP;
       end else if (wb_req_cyc_o) begin
-        nxt_wb_arb = wb_arb_req;
+        nxt_wb_arb = STATE_WB_ARB_REQ;
       end else begin
-        nxt_wb_arb = wb_arb_target;
+        nxt_wb_arb = STATE_WB_ARB_TARGET;
       end
     end
   end
 
   assign wb_cab_o = 1'b0;
-  always @(*) begin
-    if (wb_arb == wb_arb_target) begin
+  // Route outputs from the selected engine to the shared bus.
+  always @(*) begin : p_route_bus
+    if (wb_arb == STATE_WB_ARB_TARGET) begin
       wb_adr_o        = wb_target_adr_o;
       wb_dat_o        = wb_target_dat_o;
       wb_cyc_o        = wb_target_cyc_o;
@@ -349,7 +378,7 @@ module peripheral_dma_top_wb #(
       wb_req_dat_i    = 32'hx;
       wb_res_ack_i    = 1'b0;
       wb_res_dat_i    = 32'hx;
-    end else if (wb_arb == wb_arb_resp) begin
+    end else if (wb_arb == STATE_WB_ARB_RESP) begin
       wb_adr_o        = wb_res_adr_o;
       wb_dat_o        = wb_res_dat_o;
       wb_cyc_o        = wb_res_cyc_o;
@@ -364,7 +393,7 @@ module peripheral_dma_top_wb #(
       wb_req_dat_i    = 32'hx;
       wb_target_ack_i = 1'b0;
       wb_target_dat_i = 32'hx;
-    end else if (wb_arb == wb_arb_req) begin
+    end else if (wb_arb == STATE_WB_ARB_REQ) begin
       wb_adr_o        = wb_req_adr_o;
       wb_dat_o        = wb_req_dat_o;
       wb_cyc_o        = wb_req_cyc_o;

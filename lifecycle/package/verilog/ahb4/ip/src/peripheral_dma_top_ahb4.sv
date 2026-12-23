@@ -43,35 +43,44 @@
 import peripheral_dma_pkg::*;
 import peripheral_ahb4_pkg::*;
 
+// Connect request tracking, initiator and target logic to the shared local bus.
 module peripheral_dma_top_ahb4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16,
   parameter GENERATE_INTERRUPT     = 1
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // NoC request flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_req_flit,
   input                   noc_in_req_valid,
   output                  noc_in_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_res_flit,
   input                   noc_in_res_valid,
   output                  noc_in_res_ready,
 
+  // NoC request flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_req_flit,
   output                  noc_out_req_valid,
   input                   noc_out_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_res_flit,
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
 
+  // AHB address, write data and transfer controls for the configuration port.
   input                  ahb4_if_hsel,
   input [ADDR_WIDTH-1:0] ahb4_if_haddr,
   input [DATA_WIDTH-1:0] ahb4_if_hwdata,
@@ -82,10 +91,12 @@ module peripheral_dma_top_ahb4 #(
   input [           1:0] ahb4_if_htrans,
   input                  ahb4_if_hmastlock,
 
+  // AHB read data, completion and response status for the configuration port.
   output [DATA_WIDTH-1:0] ahb4_if_hrdata,
   output                  ahb4_if_hready,
   output                  ahb4_if_hresp,
 
+  // AHB address, write data and transfer controls for the bus.
   output reg                  ahb4_hsel,
   output reg [ADDR_WIDTH-1:0] ahb4_haddr,
   output reg [DATA_WIDTH-1:0] ahb4_hwdata,
@@ -96,10 +107,12 @@ module peripheral_dma_top_ahb4 #(
   output reg [           1:0] ahb4_htrans,
   output reg                  ahb4_hmastlock,
 
+  // AHB read data, completion and response status for the bus.
   input [DATA_WIDTH-1:0] ahb4_hrdata,
   input                  ahb4_hready,
   input                  ahb4_hresp,
 
+  // Completion interrupt outputs.
   output [TABLE_ENTRIES-1:0] irq
 );
 
@@ -107,56 +120,64 @@ module peripheral_dma_top_ahb4 #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam ahb4_arb_req = 2'b00;
-  localparam ahb4_arb_res = 2'b01;
-  localparam ahb4_arb_target = 2'b10;
+  // State encodings for shared bus arbitration.
+  localparam STATE_AHB4_ARB_REQ = 2'b00;
+  localparam STATE_AHB4_ARB_RES = 2'b01;
+  localparam STATE_AHB4_ARB_TARGET = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [            ADDR_WIDTH-1:0] ahb4_req_haddr;
-  wire [            DATA_WIDTH-1:0] ahb4_req_hwdata;
-  wire                              ahb4_req_hmastlock;
-  wire                              ahb4_req_hsel;
-  wire                              ahb4_req_hwrite;
-  wire [                       2:0] ahb4_req_hsize;
-  wire [                       3:0] ahb4_req_hprot;
-  wire [                       2:0] ahb4_req_hburst;
-  wire [                       1:0] ahb4_req_htrans;
+  // AHB address, write data and transfer controls for the request engine.
+  wire [ADDR_WIDTH-1:0] ahb4_req_haddr;
+  wire [DATA_WIDTH-1:0] ahb4_req_hwdata;
+  wire                  ahb4_req_hmastlock;
+  wire                  ahb4_req_hsel;
+  wire                  ahb4_req_hwrite;
+  wire [           2:0] ahb4_req_hsize;
+  wire [           3:0] ahb4_req_hprot;
+  wire [           2:0] ahb4_req_hburst;
+  wire [           1:0] ahb4_req_htrans;
 
-  reg  [            DATA_WIDTH-1:0] ahb4_req_hrdata;
-  reg                               ahb4_req_hready;
-  reg                               ahb4_req_hresp;
+  // AHB read data, completion and response status for the request engine.
+  reg [DATA_WIDTH-1:0] ahb4_req_hrdata;
+  reg                  ahb4_req_hready;
+  reg                  ahb4_req_hresp;
 
-  wire [            ADDR_WIDTH-1:0] ahb4_res_haddr;
-  wire [            DATA_WIDTH-1:0] ahb4_res_hwdata;
-  wire                              ahb4_res_hmastlock;
-  wire                              ahb4_res_hsel;
-  wire                              ahb4_res_hwrite;
-  wire [                       2:0] ahb4_res_hsize;
-  wire [                       3:0] ahb4_res_hprot;
-  wire [                       2:0] ahb4_res_hburst;
-  wire [                       1:0] ahb4_res_htrans;
+  // AHB address, write data and transfer controls for the response engine.
+  wire [ADDR_WIDTH-1:0] ahb4_res_haddr;
+  wire [DATA_WIDTH-1:0] ahb4_res_hwdata;
+  wire                  ahb4_res_hmastlock;
+  wire                  ahb4_res_hsel;
+  wire                  ahb4_res_hwrite;
+  wire [           2:0] ahb4_res_hsize;
+  wire [           3:0] ahb4_res_hprot;
+  wire [           2:0] ahb4_res_hburst;
+  wire [           1:0] ahb4_res_htrans;
 
-  reg  [            DATA_WIDTH-1:0] ahb4_res_hrdata;
-  reg                               ahb4_res_hready;
-  reg                               ahb4_res_hresp;
+  // AHB read data, completion and response status for the response engine.
+  reg [DATA_WIDTH-1:0] ahb4_res_hrdata;
+  reg                  ahb4_res_hready;
+  reg                  ahb4_res_hresp;
 
-  wire [            ADDR_WIDTH-1:0] ahb4_target_haddr;
-  wire [            DATA_WIDTH-1:0] ahb4_target_hwdata;
-  wire                              ahb4_target_hmastlock;
-  wire                              ahb4_target_hsel;
-  wire                              ahb4_target_hwrite;
-  wire [                       2:0] ahb4_target_hsize;
-  wire [                       3:0] ahb4_target_hprot;
-  wire [                       2:0] ahb4_target_hburst;
-  wire [                       1:0] ahb4_target_htrans;
+  // AHB address, write data and transfer controls for the target engine.
+  wire [ADDR_WIDTH-1:0] ahb4_target_haddr;
+  wire [DATA_WIDTH-1:0] ahb4_target_hwdata;
+  wire                  ahb4_target_hmastlock;
+  wire                  ahb4_target_hsel;
+  wire                  ahb4_target_hwrite;
+  wire [           2:0] ahb4_target_hsize;
+  wire [           3:0] ahb4_target_hprot;
+  wire [           2:0] ahb4_target_hburst;
+  wire [           1:0] ahb4_target_htrans;
 
-  reg  [            DATA_WIDTH-1:0] ahb4_target_hrdata;
-  reg                               ahb4_target_hready;
-  reg                               ahb4_target_hresp;
+  // AHB read data, completion and response status for the target engine.
+  reg [DATA_WIDTH-1:0] ahb4_target_hrdata;
+  reg                  ahb4_target_hready;
+  reg                  ahb4_target_hresp;
 
+  // Completion feedback for the selected request table slot.
   wire                              ctrl_done_en;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;
@@ -172,22 +193,25 @@ module peripheral_dma_top_ahb4 #(
   wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;
   wire [TABLE_ENTRIES         -1:0] valid;
 
-  reg  [                       1:0] ahb4_arb;
-  reg  [                       1:0] nxt_ahb4_arb;
+  // Arbitration ownership and transfer activity for the shared bus.
+  reg [1:0] ahb4_arb;
+  reg [1:0] nxt_ahb4_arb;
 
-  wire                              ahb4_arb_active;
+  // Arbitration ownership and transfer activity for the shared bus.
+  wire ahb4_arb_active;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Connect the dma interface ahb4 interface.
   peripheral_dma_interface_ahb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID)
-  ) dma_interface_ahb4 (
+  ) u_dma_interface_ahb4 (
     .clk(clk),
     .rst(rst),
 
@@ -218,11 +242,12 @@ module peripheral_dma_top_ahb4 #(
     .done(done[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma request table interface.
   peripheral_dma_request_table #(
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .GENERATE_INTERRUPT    (GENERATE_INTERRUPT)
-  ) dma_request_table (
+  ) u_dma_request_table (
     .clk(clk),
     .rst(rst),
 
@@ -248,6 +273,7 @@ module peripheral_dma_top_ahb4 #(
     .irq(irq[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma initiator ahb4 interface.
   peripheral_dma_initiator_ahb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -255,7 +281,7 @@ module peripheral_dma_top_ahb4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_ahb4 (
+  ) u_dma_initiator_ahb4 (
     .clk(clk),
     .rst(rst),
 
@@ -304,6 +330,7 @@ module peripheral_dma_top_ahb4 #(
     .ahb4_res_hresp (ahb4_res_hresp)
   );
 
+  // Connect the dma target ahb4 interface.
   peripheral_dma_target_ahb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -311,7 +338,7 @@ module peripheral_dma_top_ahb4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_target_ahb4 (
+  ) u_dma_target_ahb4 (
     .clk(clk),
     .rst(rst),
 
@@ -338,34 +365,38 @@ module peripheral_dma_top_ahb4 #(
     .ahb4_hresp (ahb4_target_hresp)
   );
 
-  always @(posedge clk) begin
+  // Register ownership of the shared bus.
+  always @(posedge clk) begin : p_register_owner
     if (rst) begin
-      ahb4_arb <= ahb4_arb_target;
+      ahb4_arb <= STATE_AHB4_ARB_TARGET;
     end else begin
       ahb4_arb <= nxt_ahb4_arb;
     end
   end
 
-  assign ahb4_arb_active = ((ahb4_arb == ahb4_arb_req) & ahb4_req_hsel) | ((ahb4_arb == ahb4_arb_res) & ahb4_res_hsel) | ((ahb4_arb == ahb4_arb_target) & ahb4_target_hsel);
+  assign ahb4_arb_active = ((ahb4_arb == STATE_AHB4_ARB_REQ) & ahb4_req_hsel) |
+    ((ahb4_arb == STATE_AHB4_ARB_RES) & ahb4_res_hsel) | ((ahb4_arb == STATE_AHB4_ARB_TARGET) & ahb4_target_hsel);
 
-  always @(*) begin
+  // Select the next owner among request, response and target traffic.
+  always @(*) begin : p_arbitrate_bus
     if (ahb4_arb_active) begin
       nxt_ahb4_arb = ahb4_arb;
     end else begin
       if (ahb4_target_hsel) begin
-        nxt_ahb4_arb = ahb4_arb_target;
+        nxt_ahb4_arb = STATE_AHB4_ARB_TARGET;
       end else if (ahb4_res_hsel) begin
-        nxt_ahb4_arb = ahb4_arb_res;
+        nxt_ahb4_arb = STATE_AHB4_ARB_RES;
       end else if (ahb4_req_hsel) begin
-        nxt_ahb4_arb = ahb4_arb_req;
+        nxt_ahb4_arb = STATE_AHB4_ARB_REQ;
       end else begin
-        nxt_ahb4_arb = ahb4_arb_target;
+        nxt_ahb4_arb = STATE_AHB4_ARB_TARGET;
       end
     end
   end
 
-  always @(*) begin
-    if (ahb4_arb == ahb4_arb_target) begin
+  // Route outputs from the selected engine to the shared bus.
+  always @(*) begin : p_route_bus
+    if (ahb4_arb == STATE_AHB4_ARB_TARGET) begin
       ahb4_haddr         = ahb4_target_haddr;
       ahb4_hwdata        = ahb4_target_hwdata;
       ahb4_hmastlock     = ahb4_target_hmastlock;
@@ -384,7 +415,7 @@ module peripheral_dma_top_ahb4 #(
       ahb4_res_hready    = 1'b0;
       ahb4_res_hrdata    = {DATA_WIDTH{1'b0}};
       ahb4_res_hresp     = HRESP_OKAY;
-    end else if (ahb4_arb == ahb4_arb_res) begin
+    end else if (ahb4_arb == STATE_AHB4_ARB_RES) begin
       ahb4_haddr         = ahb4_res_haddr;
       ahb4_hwdata        = ahb4_res_hwdata;
       ahb4_hmastlock     = ahb4_res_hmastlock;
@@ -403,7 +434,7 @@ module peripheral_dma_top_ahb4 #(
       ahb4_target_hready = 1'b0;
       ahb4_target_hrdata = {DATA_WIDTH{1'b0}};
       ahb4_target_hresp  = HRESP_OKAY;
-    end else if (ahb4_arb == ahb4_arb_req) begin
+    end else if (ahb4_arb == STATE_AHB4_ARB_REQ) begin
       ahb4_haddr         = ahb4_req_haddr;
       ahb4_hwdata        = ahb4_req_hwdata;
       ahb4_hmastlock     = ahb4_req_hmastlock;

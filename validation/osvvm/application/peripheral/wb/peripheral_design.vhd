@@ -39,78 +39,103 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_wb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_wb_pkg.all;
 
+-- Declare the Wishbone interface used to bind the design under test.
 package peripheral_osvvm_design_pkg is
+
   component peripheral_osvvm_design is
     port (
-    wb_clk_i : in  std_logic;
-    wb_rst_i : in  std_logic;
-    wb_adr_i : in  std_logic_vector(31 downto 0);
-    wb_dat_i : in  std_logic_vector(31 downto 0);
-    wb_sel_i : in  std_logic_vector(3 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cti_i : in  std_logic_vector(2 downto 0);
-    wb_bte_i : in  std_logic_vector(1 downto 0);
-    wb_dat_o : out std_logic_vector(31 downto 0);
-    wb_ack_o : out std_logic;
-    wb_err_o : out std_logic;
-    wb_rty_o : out std_logic
+      -- Clock, reset and Wishbone interface signals.
+      wb_clk_i : in    std_logic;
+      wb_rst_i : in    std_logic;
+      wb_adr_i : in    std_logic_vector(31 downto 0);
+      wb_dat_i : in    std_logic_vector(31 downto 0);
+      wb_sel_i : in    std_logic_vector(3 downto 0);
+      wb_we_i  : in    std_logic;
+      wb_cyc_i : in    std_logic;
+      wb_stb_i : in    std_logic;
+      wb_cti_i : in    std_logic_vector(2 downto 0);
+      wb_bte_i : in    std_logic_vector(1 downto 0);
+      wb_dat_o : out   std_logic_vector(31 downto 0);
+      wb_ack_o : out   std_logic;
+      wb_err_o : out   std_logic;
+      wb_rty_o : out   std_logic
     );
   end component peripheral_osvvm_design;
+
 end package peripheral_osvvm_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_wb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_wb_pkg.all;
+
+-- Present the Wishbone interface to the DMA testbench.
 
 entity peripheral_osvvm_design is
   port (
-    wb_clk_i : in  std_logic;
-    wb_rst_i : in  std_logic;
-    wb_adr_i : in  std_logic_vector(31 downto 0);
-    wb_dat_i : in  std_logic_vector(31 downto 0);
-    wb_sel_i : in  std_logic_vector(3 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cti_i : in  std_logic_vector(2 downto 0);
-    wb_bte_i : in  std_logic_vector(1 downto 0);
-    wb_dat_o : out std_logic_vector(31 downto 0);
-    wb_ack_o : out std_logic;
-    wb_err_o : out std_logic;
-    wb_rty_o : out std_logic
+    -- Clock, reset and Wishbone interface signals.
+    wb_clk_i : in    std_logic;
+    wb_rst_i : in    std_logic;
+    wb_adr_i : in    std_logic_vector(31 downto 0);
+    wb_dat_i : in    std_logic_vector(31 downto 0);
+    wb_sel_i : in    std_logic_vector(3 downto 0);
+    wb_we_i  : in    std_logic;
+    wb_cyc_i : in    std_logic;
+    wb_stb_i : in    std_logic;
+    wb_cti_i : in    std_logic_vector(2 downto 0);
+    wb_bte_i : in    std_logic_vector(1 downto 0);
+    wb_dat_o : out   std_logic_vector(31 downto 0);
+    wb_ack_o : out   std_logic;
+    wb_err_o : out   std_logic;
+    wb_rty_o : out   std_logic
   );
 end entity peripheral_osvvm_design;
 
+-- Forward bus transactions to the two-tile DMA fixture.
+
 architecture rtl of peripheral_osvvm_design is
+
   component peripheral_dma_dut is
     port (
-    wb_clk_i : in  std_logic;
-    wb_rst_i : in  std_logic;
-    wb_adr_i : in  std_logic_vector(31 downto 0);
-    wb_dat_i : in  std_logic_vector(31 downto 0);
-    wb_sel_i : in  std_logic_vector(3 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cti_i : in  std_logic_vector(2 downto 0);
-    wb_bte_i : in  std_logic_vector(1 downto 0);
-    wb_dat_o : out std_logic_vector(31 downto 0);
-    wb_ack_o : out std_logic;
-    wb_err_o : out std_logic;
-    wb_rty_o : out std_logic
+      -- Clock, reset and Wishbone interface signals.
+      wb_clk_i : in    std_logic;
+      wb_rst_i : in    std_logic;
+      wb_adr_i : in    std_logic_vector(31 downto 0);
+      wb_dat_i : in    std_logic_vector(31 downto 0);
+      wb_sel_i : in    std_logic_vector(3 downto 0);
+      wb_we_i  : in    std_logic;
+      wb_cyc_i : in    std_logic;
+      wb_stb_i : in    std_logic;
+      wb_cti_i : in    std_logic_vector(2 downto 0);
+      wb_bte_i : in    std_logic_vector(1 downto 0);
+      wb_dat_o : out   std_logic_vector(31 downto 0);
+      wb_ack_o : out   std_logic;
+      wb_err_o : out   std_logic;
+      wb_rty_o : out   std_logic
     );
   end component peripheral_dma_dut;
+
 begin
-  dut : peripheral_dma_dut
+
+  -- Connect the Wishbone signals to the design under test.
+  u_dut : peripheral_dma_dut
     port map (
-      wb_clk_i => wb_clk_i, wb_rst_i => wb_rst_i, wb_adr_i => wb_adr_i, wb_dat_i => wb_dat_i,
-      wb_sel_i => wb_sel_i, wb_we_i => wb_we_i, wb_cyc_i => wb_cyc_i, wb_stb_i => wb_stb_i,
-      wb_cti_i => wb_cti_i, wb_bte_i => wb_bte_i, wb_dat_o => wb_dat_o, wb_ack_o => wb_ack_o,
-      wb_err_o => wb_err_o, wb_rty_o => wb_rty_o
+      wb_clk_i => wb_clk_i,
+      wb_rst_i => wb_rst_i,
+      wb_adr_i => wb_adr_i,
+      wb_dat_i => wb_dat_i,
+      wb_sel_i => wb_sel_i,
+      wb_we_i  => wb_we_i,
+      wb_cyc_i => wb_cyc_i,
+      wb_stb_i => wb_stb_i,
+      wb_cti_i => wb_cti_i,
+      wb_bte_i => wb_bte_i,
+      wb_dat_o => wb_dat_o,
+      wb_ack_o => wb_ack_o,
+      wb_err_o => wb_err_o,
+      wb_rty_o => wb_rty_o
     );
+
 end architecture rtl;

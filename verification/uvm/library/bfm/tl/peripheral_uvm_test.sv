@@ -38,27 +38,36 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Configure and run the test scenario.
 class peripheral_uvm_test extends uvm_test;
   `uvm_component_utils(peripheral_uvm_test)
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
   peripheral_uvm_environment   environment;
   peripheral_uvm_sequence      base_sequence;
 
-  function new(string name = "peripheral_uvm_test", uvm_component parent = null);
+  // Initialize the UVM test instance.
+  function new(input string name = "peripheral_uvm_test",  // UVM instance name.
+               input uvm_component parent = null  // Parent component in the UVM hierarchy.
+                 );
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Construct components and obtain the configuration needed by this component.
+  function void build_phase(
+  // Current UVM phase supplied by the scheduler.
+                            uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
     environment = peripheral_uvm_environment::type_id::create("environment", this);
   endfunction
 
+  // Drive the interface through its reset sequence before applying stimulus.
   task apply_reset();
     vif.rst_n     = 1'b0;
     vif.a_valid   = 1'b0;
-    vif.a_opcode  = TL_A_GET;
+    vif.a_opcode  = OPCODE_TL_A_GET;
     vif.a_param   = 3'd0;
     vif.a_size    = 2'd2;
     vif.a_source  = 4'd0;
@@ -68,15 +77,18 @@ class peripheral_uvm_test extends uvm_test;
     vif.a_corrupt = 1'b0;
     vif.d_ready   = 1'b0;
     repeat (3) @(negedge vif.clk);
-    vif.rst_n     = 1'b1;
+    vif.rst_n = 1'b1;
     @(negedge vif.clk);
   endtask
 
-  task run_phase(uvm_phase phase);
+  // Run the test scenario through the verification environment.
+  task run_phase(
+  // Current UVM phase supplied by the scheduler.
+                 uvm_phase phase);
     phase.raise_objection(this);
     apply_reset();
-    base_sequence = peripheral_uvm_sequence::type_id::create("base_sequence");
-    base_sequence.count = 8;
+    base_sequence                       = peripheral_uvm_sequence::type_id::create("base_sequence");
+    base_sequence.count                 = 8;
     environment.scoreboard.expected_cnt = 2 * base_sequence.count + 1;
     base_sequence.start(environment.agent.sequencer);
     repeat (4) @(posedge vif.clk);

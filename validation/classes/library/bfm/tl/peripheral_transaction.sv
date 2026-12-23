@@ -38,14 +38,18 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Carry stimulus and response fields between the verification components.
 class peripheral_transaction;
-  rand bit [31:0] addr;
-  rand bit [31:0] wdata;
-  rand bit [3:0] strb;
-  bit                 is_write;
+  rand bit [31:0] addr;  // Randomized address within the test window.
+  rand bit [31:0] wdata;  // Write payload for the selected address.
+  rand bit [ 3:0] strb;  // Byte strobes select the lanes to update.
+  bit             is_write;
   bit      [31:0] rdata;
-  bit                 err;
+  bit             err;
 
-  constraint addr_c { addr[1:0] == 2'b00; addr inside {[32'h0000_0000:32'h0000_003C]}; }
-  constraint strb_c { strb != '0; }
+  constraint addr_c {
+    addr[1:0] == 2'b00;
+    addr inside {[32'h0000_0000 : 32'h0000_003C]};
+  }
+  constraint strb_c {strb != '0;}
 endclass

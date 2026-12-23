@@ -40,7 +40,9 @@
 
 import peripheral_ahb4_pkg::*;
 
+// Expose the two-tile DMA test wrapper on the configuration bus.
 module peripheral_design (
+  // Bus clock and active-low reset.
   input  logic        hclk,
   input  logic        hresetn,
   input  logic        hsel,
@@ -56,9 +58,21 @@ module peripheral_design (
   output logic        hready,
   output logic        hresp
 );
-  peripheral_dma_dut dut (
-    .hclk(hclk), .hresetn(hresetn), .hsel(hsel), .haddr(haddr), .hwdata(hwdata),
-    .hwrite(hwrite), .hsize(hsize), .hburst(hburst), .hprot(hprot), .htrans(htrans),
-    .hmastlock(hmastlock), .hrdata(hrdata), .hready(hready), .hresp(hresp)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_dma_dut u_dut (
+    .hclk     (hclk),
+    .hresetn  (hresetn),
+    .hsel     (hsel),
+    .haddr    (haddr),
+    .hwdata   (hwdata),
+    .hwrite   (hwrite),
+    .hsize    (hsize),
+    .hburst   (hburst),
+    .hprot    (hprot),
+    .htrans   (htrans),
+    .hmastlock(hmastlock),
+    .hrdata   (hrdata),
+    .hready   (hready),
+    .hresp    (hresp)
   );
 endmodule

@@ -43,40 +43,48 @@ import uvm_pkg::*;
 
 `include "peripheral_model.sv"
 
+// Publish the virtual interface and start the UVM test with a free-running clock.
 module peripheral_uvm_testbench;
+  // Clock for the transfer interface.
   bit clk;
 
-  always #5 clk = ~clk;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    clk = ~clk;
+  end
 
-  peripheral_design_if vif (clk);
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (clk);
 
-  peripheral_design dut (
-    .clk      (vif.clk),
-    .rst_n    (vif.rst_n),
-    .a_valid  (vif.a_valid),
-    .a_ready  (vif.a_ready),
-    .a_opcode (vif.a_opcode),
-    .a_param  (vif.a_param),
-    .a_size   (vif.a_size),
-    .a_source (vif.a_source),
-    .a_address(vif.a_address),
-    .a_mask   (vif.a_mask),
-    .a_data   (vif.a_data),
-    .a_corrupt(vif.a_corrupt),
-    .d_valid  (vif.d_valid),
-    .d_ready  (vif.d_ready),
-    .d_opcode (vif.d_opcode),
-    .d_param  (vif.d_param),
-    .d_size   (vif.d_size),
-    .d_source (vif.d_source),
-    .d_sink   (vif.d_sink),
-    .d_denied (vif.d_denied),
-    .d_data   (vif.d_data),
-    .d_corrupt(vif.d_corrupt)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_design u_dut (
+    .clk      (u_bus.clk),
+    .rst_n    (u_bus.rst_n),
+    .a_valid  (u_bus.a_valid),
+    .a_ready  (u_bus.a_ready),
+    .a_opcode (u_bus.a_opcode),
+    .a_param  (u_bus.a_param),
+    .a_size   (u_bus.a_size),
+    .a_source (u_bus.a_source),
+    .a_address(u_bus.a_address),
+    .a_mask   (u_bus.a_mask),
+    .a_data   (u_bus.a_data),
+    .a_corrupt(u_bus.a_corrupt),
+    .d_valid  (u_bus.d_valid),
+    .d_ready  (u_bus.d_ready),
+    .d_opcode (u_bus.d_opcode),
+    .d_param  (u_bus.d_param),
+    .d_size   (u_bus.d_size),
+    .d_source (u_bus.d_source),
+    .d_sink   (u_bus.d_sink),
+    .d_denied (u_bus.d_denied),
+    .d_data   (u_bus.d_data),
+    .d_corrupt(u_bus.d_corrupt)
   );
 
-  initial begin
-    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", vif);
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
+    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", u_bus);
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_uvm_testbench);
     run_test("peripheral_uvm_test");

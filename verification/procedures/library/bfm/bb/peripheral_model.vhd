@@ -39,91 +39,120 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_bb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_bb_pkg.all;
 
+-- Provide the BB reference interface and test support.
 package peripheral_types_model_pkg is
 
   component peripheral_types_model is
     generic (
-    BASE_ADDR : std_logic_vector(14 downto 0) := BB_BASE_ADDR
+      -- Address decode settings for the peripheral registers.
+      BASE_ADDR : std_logic_vector(14 downto 0) := BB_BASE_ADDR
     );
     port (
-    mclk     : in  std_logic;
-    puc_rst  : in  std_logic;
+      -- Clock, reset and BB interface signals.
+      mclk    : in    std_logic;
+      puc_rst : in    std_logic;
 
-    per_addr : in  std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-    per_din  : in  std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-    per_en   : in  std_logic;
-    per_we   : in  std_logic_vector(BB_WE_WIDTH - 1 downto 0);
+      -- Peripheral address and write controls.
+      per_addr : in    std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+      per_din  : in    std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+      per_en   : in    std_logic;
+      per_we   : in    std_logic_vector(BB_WE_WIDTH - 1 downto 0);
 
-    per_dout : out std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
+      -- Data returned by the selected peripheral register.
+      per_dout : out   std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
     );
   end component peripheral_types_model;
 
-  procedure check_bb_word(
-    constant label_s : in string;
-    constant dut_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-    constant ref_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-    constant exp_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
+  -- Compare the BB DUT and reference outputs against the expected values.
+
+  procedure check_bb_word (
+    -- Diagnostic context, observed responses and expected values.
+    constant LABEL_S : in string;
+    constant DUT_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+    constant REF_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+    constant EXP_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
   );
 
 end package peripheral_types_model_pkg;
 
 package body peripheral_types_model_pkg is
-  procedure check_bb_word(
-    constant label_s : in string;
-    constant dut_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-    constant ref_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-    constant exp_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
+
+  -- Compare the BB DUT and reference outputs against the expected values.
+
+  procedure check_bb_word (
+    -- Diagnostic context, observed responses and expected values.
+    constant LABEL_S : in string;
+    constant DUT_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+    constant REF_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+    constant EXP_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
   ) is
   begin
-    assert dut_val = exp_val and ref_val = exp_val
-      report "BB per_dout mismatch in " & label_s &
-             " dut=" & to_hstring(dut_val) & " exp=" & to_hstring(exp_val)
+
+    -- Check the peripheral read value for both targets.
+    a_bb_per_dout : assert DUT_VAL = EXP_VAL and REF_VAL = EXP_VAL
+      report "BB per_dout mismatch in " & LABEL_S &
+             " dut=" & to_hstring(DUT_VAL) & " exp=" & to_hstring(EXP_VAL)
       severity failure;
+
   end procedure;
+
 end package body peripheral_types_model_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_bb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_bb_pkg.all;
+
+-- Provide the BB reference target for bus comparisons.
 
 entity peripheral_types_model is
   generic (
+    -- Address decode settings for the peripheral registers.
     BASE_ADDR : std_logic_vector(14 downto 0) := BB_BASE_ADDR
   );
   port (
-    mclk     : in  std_logic;
-    puc_rst  : in  std_logic;
+    -- Clock, reset and BB interface signals.
+    mclk    : in    std_logic;
+    puc_rst : in    std_logic;
 
-    per_addr : in  std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-    per_din  : in  std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-    per_en   : in  std_logic;
-    per_we   : in  std_logic_vector(BB_WE_WIDTH - 1 downto 0);
+    -- Peripheral address and write controls.
+    per_addr : in    std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+    per_din  : in    std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+    per_en   : in    std_logic;
+    per_we   : in    std_logic_vector(BB_WE_WIDTH - 1 downto 0);
 
-    per_dout : out std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
+    -- Data returned by the selected peripheral register.
+    per_dout : out   std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
   );
 end entity peripheral_types_model;
 
+-- Model control register writes and multiplex read data.
+
 architecture behavioral of peripheral_types_model is
+
   -- openMSP430 template_periph_16b: 4 x 16-bit registers (CNTRL1..CNTRL4)
-  signal reg_sel  : std_logic;
-  signal reg_wr   : std_logic_vector(1 downto 0);
-  signal reg_rd   : std_logic;
-  signal cntrl1   : std_logic_vector(15 downto 0) := (others => '0');
-  signal cntrl2   : std_logic_vector(15 downto 0) := (others => '0');
-  signal cntrl3   : std_logic_vector(15 downto 0) := (others => '0');
-  signal cntrl4   : std_logic_vector(15 downto 0) := (others => '0');
+  signal reg_sel : std_logic;
+  signal reg_wr  : std_logic_vector(1 downto 0);
+  signal reg_rd  : std_logic;
+  signal cntrl1  : std_logic_vector(15 downto 0) := (others => '0');
+  signal cntrl2  : std_logic_vector(15 downto 0) := (others => '0');
+  signal cntrl3  : std_logic_vector(15 downto 0) := (others => '0');
+  signal cntrl4  : std_logic_vector(15 downto 0) := (others => '0');
+
 begin
+
   reg_sel <= '1' when (per_en = '1' and per_addr(13 downto 2) = BASE_ADDR(14 downto 3)) else '0';
   reg_wr  <= per_we when reg_sel = '1' else "00";
   reg_rd  <= '1' when (reg_sel = '1' and per_we = "00") else '0';
 
-  process (mclk, puc_rst)
+  -- Update selected control registers on the clock edge.
+  p_register_write : process (mclk, puc_rst)
   begin
+
     if puc_rst = '1' then
       cntrl1 <= (others => '0');
       cntrl2 <= (others => '0');
@@ -131,36 +160,58 @@ begin
       cntrl4 <= (others => '0');
     elsif rising_edge(mclk) then
       if reg_sel = '1' then
+
         case per_addr(1 downto 0) is
+
           when BB_CNTRL1 =>
-            if reg_wr(0) = '1' then cntrl1(7 downto 0)  <= per_din(7 downto 0);  end if;
+
+            if reg_wr(0) = '1' then cntrl1(7 downto 0) <= per_din(7 downto 0);  end if;
             if reg_wr(1) = '1' then cntrl1(15 downto 8) <= per_din(15 downto 8); end if;
+
           when BB_CNTRL2 =>
-            if reg_wr(0) = '1' then cntrl2(7 downto 0)  <= per_din(7 downto 0);  end if;
+
+            if reg_wr(0) = '1' then cntrl2(7 downto 0) <= per_din(7 downto 0);  end if;
             if reg_wr(1) = '1' then cntrl2(15 downto 8) <= per_din(15 downto 8); end if;
+
           when BB_CNTRL3 =>
-            if reg_wr(0) = '1' then cntrl3(7 downto 0)  <= per_din(7 downto 0);  end if;
+
+            if reg_wr(0) = '1' then cntrl3(7 downto 0) <= per_din(7 downto 0);  end if;
             if reg_wr(1) = '1' then cntrl3(15 downto 8) <= per_din(15 downto 8); end if;
+
           when others =>
-            if reg_wr(0) = '1' then cntrl4(7 downto 0)  <= per_din(7 downto 0);  end if;
+
+            if reg_wr(0) = '1' then cntrl4(7 downto 0) <= per_din(7 downto 0);  end if;
             if reg_wr(1) = '1' then cntrl4(15 downto 8) <= per_din(15 downto 8); end if;
+
         end case;
+
       end if;
     end if;
-  end process;
+
+  end process p_register_write;
 
   -- openMSP430 OR-bus combinational read mux (drives 0x0000 when unselected or during write)
-  process (reg_rd, per_addr, cntrl1, cntrl2, cntrl3, cntrl4)
+  p_register_read : process (reg_rd, per_addr, cntrl1, cntrl2, cntrl3, cntrl4)
   begin
+
     if reg_rd = '1' then
+
       case per_addr(1 downto 0) is
+
         when BB_CNTRL1 => per_dout <= cntrl1;
+
         when BB_CNTRL2 => per_dout <= cntrl2;
+
         when BB_CNTRL3 => per_dout <= cntrl3;
-        when others    => per_dout <= cntrl4;
+
+        when others => per_dout <= cntrl4;
+
       end case;
+
     else
       per_dout <= (others => '0');
     end if;
-  end process;
+
+  end process p_register_read;
+
 end architecture behavioral;

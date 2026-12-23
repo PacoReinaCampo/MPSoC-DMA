@@ -40,12 +40,14 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
+-- Share TileLink interface widths and transfer encodings.
 package peripheral_tl_pkg is
 
+  -- TileLink interface widths in bits.
   constant TL_AW    : integer := 32;
   constant TL_DW    : integer := 32;
   constant TL_SRCW  : integer := 8;
@@ -53,6 +55,7 @@ package peripheral_tl_pkg is
   constant TL_DBW   : integer := 4;
   constant TL_SZW   : integer := 2;
 
+  -- TileLink interface widths in bits.
   constant TL_ADDR_WIDTH   : integer := 32;
   constant TL_DATA_WIDTH   : integer := 32;
   constant TL_MASK_WIDTH   : integer := TL_DATA_WIDTH / 8;

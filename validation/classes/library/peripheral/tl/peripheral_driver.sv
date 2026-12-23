@@ -38,31 +38,35 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply transactions to the test interface and collect the resulting responses.
 class peripheral_driver;
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
   mailbox #(peripheral_transaction) generator_to_driver;
   mailbox #(peripheral_transaction) driver_to_monitor;
 
-  function new(
-    mailbox #(peripheral_transaction) generator_to_driver,
-    mailbox #(peripheral_transaction) driver_to_monitor,
-    virtual peripheral_design_if vif
-  );
+  // Initialize the driver instance.
+  function new(mailbox#(peripheral_transaction) generator_to_driver,  // Stimulus mailbox for the driver.
+               mailbox#(peripheral_transaction) driver_to_monitor,  // Completed transactions from the driver.
+               virtual peripheral_design_if vif  // Virtual interface to the design under test.
+                 );
     this.generator_to_driver = generator_to_driver;
     this.driver_to_monitor   = driver_to_monitor;
     this.vif                 = vif;
   endfunction
 
+  // Drive each transaction on the bus interface.
   task run();
-    peripheral_transaction tr;
-    logic [31:0] rdata;
-    bit err;
+    // Transaction used for this step of the test.
+    peripheral_transaction        tr;
+    logic                  [31:0] rdata;
+    bit                           err;
     forever begin
       generator_to_driver.get(tr);
-      if (tr.op == peripheral_transaction::OP_WRITE) begin
+      if (tr.op == peripheral_transaction::OPCODE_WRITE) begin
         vif.bus_write(tr.addr, tr.wdata, err);
         tr.err = err;
-      end else if (tr.op == peripheral_transaction::OP_READ) begin
+      end else if (tr.op == peripheral_transaction::OPCODE_READ) begin
         vif.bus_read(tr.addr, rdata, err);
         tr.rdata = rdata;
         tr.err   = err;

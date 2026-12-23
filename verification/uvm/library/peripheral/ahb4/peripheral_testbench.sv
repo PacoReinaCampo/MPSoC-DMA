@@ -38,26 +38,45 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
 `include "uvm_macros.svh"
 import uvm_pkg::*;
 import peripheral_ahb4_pkg::*;
 `include "peripheral_model.sv"
 
+// Publish the virtual interface and start the UVM test with a free-running clock.
 module peripheral_uvm_testbench;
+  // Clock for bus transactions.
   bit hclk;
-  always #5 hclk = ~hclk;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    hclk = ~hclk;
+  end
 
-  peripheral_design_if vif (hclk);
-  peripheral_design dut (
-    .hclk(vif.hclk), .hresetn(vif.hresetn), .hsel(vif.hsel), .haddr(vif.haddr), .hwdata(vif.hwdata),
-    .hwrite(vif.hwrite), .hsize(vif.hsize), .hburst(vif.hburst), .hprot(vif.hprot), .htrans(vif.htrans),
-    .hmastlock(vif.hmastlock), .hrdata(vif.hrdata), .hready(vif.hready), .hresp(vif.hresp)
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (hclk);
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_design u_dut (
+    .hclk     (u_bus.hclk),
+    .hresetn  (u_bus.hresetn),
+    .hsel     (u_bus.hsel),
+    .haddr    (u_bus.haddr),
+    .hwdata   (u_bus.hwdata),
+    .hwrite   (u_bus.hwrite),
+    .hsize    (u_bus.hsize),
+    .hburst   (u_bus.hburst),
+    .hprot    (u_bus.hprot),
+    .htrans   (u_bus.htrans),
+    .hmastlock(u_bus.hmastlock),
+    .hrdata   (u_bus.hrdata),
+    .hready   (u_bus.hready),
+    .hresp    (u_bus.hresp)
   );
 
-  initial begin
-    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", vif);
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
+    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", u_bus);
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_uvm_testbench);
     run_test("peripheral_uvm_test");

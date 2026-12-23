@@ -42,16 +42,20 @@
 
 import peripheral_dma_pkg::*;
 
+// Connect the bus request engine to the NoC request and response paths.
 module peripheral_dma_initiator_axi4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
   // parameters
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
@@ -59,6 +63,7 @@ module peripheral_dma_initiator_axi4 #(
   output [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos,
   input  [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req,
 
+  // Request validity and completion indicators.
   input [TABLE_ENTRIES-1:0] valid,
 
   // Control write (status) interface
@@ -66,10 +71,12 @@ module peripheral_dma_initiator_axi4 #(
   output                              ctrl_done_en,
 
   // NOC-Interface
+  // Outgoing NoC flit and ready/valid handshake.
   output [FLIT_WIDTH-1:0] noc_out_flit,
   output                  noc_out_valid,
   input                   noc_out_ready,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -80,20 +87,24 @@ module peripheral_dma_initiator_axi4 #(
   output                  axi4_req_awvalid,
   input                   axi4_req_awready,
 
+  // AXI write data channel for the request engine.
   output [DATA_WIDTH-1:0] axi4_req_wdata,
   output [           3:0] axi4_req_wstrb,
   output                  axi4_req_wvalid,
   input                   axi4_req_wready,
 
-  input  [           1:0] axi4_req_bresp,
-  input                   axi4_req_bvalid,
-  output                  axi4_req_bready,
+  // AXI write response channel for the request engine.
+  input  [1:0] axi4_req_bresp,
+  input        axi4_req_bvalid,
+  output       axi4_req_bready,
 
+  // AXI read address channel for the request engine.
   output [ADDR_WIDTH-1:0] axi4_req_araddr,
   output [           2:0] axi4_req_arprot,
   output                  axi4_req_arvalid,
   input                   axi4_req_arready,
 
+  // AXI read data and handshake signals for the request engine.
   input  [DATA_WIDTH-1:0] axi4_req_rdata,
   input  [           1:0] axi4_req_rresp,
   input                   axi4_req_rvalid,
@@ -105,20 +116,24 @@ module peripheral_dma_initiator_axi4 #(
   output                  axi4_res_awvalid,
   input                   axi4_res_awready,
 
+  // AXI write data channel for the response engine.
   output [DATA_WIDTH-1:0] axi4_res_wdata,
   output [           3:0] axi4_res_wstrb,
   output                  axi4_res_wvalid,
   input                   axi4_res_wready,
 
-  input  [           1:0] axi4_res_bresp,
-  input                   axi4_res_bvalid,
-  output                  axi4_res_bready,
+  // AXI write response channel for the response engine.
+  input  [1:0] axi4_res_bresp,
+  input        axi4_res_bvalid,
+  output       axi4_res_bready,
 
+  // AXI read address channel for the response engine.
   output [ADDR_WIDTH-1:0] axi4_res_araddr,
   output [           2:0] axi4_res_arprot,
   output                  axi4_res_arvalid,
   input                   axi4_res_arready,
 
+  // AXI read data and handshake signals for the response engine.
   input  [DATA_WIDTH-1:0] axi4_res_rdata,
   input  [           1:0] axi4_res_rresp,
   input                   axi4_res_rvalid,
@@ -129,22 +144,24 @@ module peripheral_dma_initiator_axi4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [           DATA_WIDTH-1:0] req_data;
-  wire                             req_data_ready;
-  wire                             req_data_valid;
-  wire                             req_is_l2r;
-  wire [           ADDR_WIDTH-1:0] req_laddr;
+  // Local read data and transfer controls for the packet generator.
+  wire [             DATA_WIDTH-1:0] req_data;
+  wire                               req_data_ready;
+  wire                               req_data_valid;
+  wire                               req_is_l2r;
+  wire [             ADDR_WIDTH-1:0] req_laddr;
   wire [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size;
-  wire                             req_start;
+  wire                               req_start;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Connect the dma initiator req axi4 interface.
   peripheral_dma_initiator_req_axi4 #(
     .ADDR_WIDTH(ADDR_WIDTH),
     .DATA_WIDTH(DATA_WIDTH)
-  ) dma_initiator_req_axi4 (
+  ) u_dma_initiator_req_axi4 (
     .clk(clk),
     .rst(rst),
 
@@ -181,6 +198,7 @@ module peripheral_dma_initiator_axi4 #(
     .req_data_ready(req_data_ready)
   );
 
+  // Connect the dma initiator nocreq interface.
   peripheral_dma_initiator_nocreq #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -188,7 +206,7 @@ module peripheral_dma_initiator_axi4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocreq (
+  ) u_dma_initiator_nocreq (
     .clk(clk),
     .rst(rst),
 
@@ -213,13 +231,14 @@ module peripheral_dma_initiator_axi4 #(
     .req_data      (req_data[DATA_WIDTH-1:0])
   );
 
+  // Connect the dma initiator nocres axi4 interface.
   peripheral_dma_initiator_nocres_axi4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocres_axi4 (
+  ) u_dma_initiator_nocres_axi4 (
     .clk(clk),
     .rst(rst),
 

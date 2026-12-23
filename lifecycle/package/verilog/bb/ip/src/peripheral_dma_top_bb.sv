@@ -42,47 +42,58 @@
 
 import peripheral_dma_pkg::*;
 
+// Connect request tracking, initiator and target logic to the shared local bus.
 module peripheral_dma_top_bb #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16,
   parameter GENERATE_INTERRUPT     = 1
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // NoC request flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_req_flit,
   input                   noc_in_req_valid,
   output                  noc_in_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_res_flit,
   input                   noc_in_res_valid,
   output                  noc_in_res_ready,
 
+  // NoC request flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_req_flit,
   output                  noc_out_req_valid,
   input                   noc_out_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_res_flit,
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
 
+  // BB address, data and transfer controls for the configuration port.
   input  [ADDR_WIDTH-1:0] bb_if_addr_i,
   input  [DATA_WIDTH-1:0] bb_if_din_i,
   input                   bb_if_en_i,
   input                   bb_if_we_i,
   output [DATA_WIDTH-1:0] bb_if_dout_o,
 
+  // BB address, data and transfer controls for the bus.
   output reg [ADDR_WIDTH-1:0] bb_addr_o,
   output reg [DATA_WIDTH-1:0] bb_din_o,
   output reg                  bb_en_o,
   output reg                  bb_we_o,
   input      [DATA_WIDTH-1:0] bb_dout_i,
 
+  // Completion interrupt outputs.
   output [TABLE_ENTRIES-1:0] irq
 );
 
@@ -90,31 +101,38 @@ module peripheral_dma_top_bb #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam bb_arb_req = 2'b00;
-  localparam bb_arb_resp = 2'b01;
-  localparam bb_arb_target = 2'b10;
+  // State encodings for shared bus arbitration.
+  localparam STATE_BB_ARB_REQ = 2'b00;
+  localparam STATE_BB_ARB_RESP = 2'b01;
+  localparam STATE_BB_ARB_TARGET = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [            ADDR_WIDTH-1:0] bb_req_addr_o;
-  wire [            DATA_WIDTH-1:0] bb_req_din_o;
-  wire                              bb_req_en_o;
-  wire                              bb_req_we_o;
-  reg  [            DATA_WIDTH-1:0] bb_req_dout_i;
+  // BB address, data and transfer controls for the request engine.
+  wire [ADDR_WIDTH-1:0] bb_req_addr_o;
+  wire [DATA_WIDTH-1:0] bb_req_din_o;
+  wire                  bb_req_en_o;
+  wire                  bb_req_we_o;
+  // BB return data and completion signals for the request engine.
+  reg  [DATA_WIDTH-1:0] bb_req_dout_i;
 
-  wire [            ADDR_WIDTH-1:0] bb_res_addr_o;
-  wire [            DATA_WIDTH-1:0] bb_res_din_o;
-  wire                              bb_res_en_o;
-  wire                              bb_res_we_o;
-  reg  [            DATA_WIDTH-1:0] bb_res_dout_i;
+  // BB address, data and transfer controls for the response engine.
+  wire [ADDR_WIDTH-1:0] bb_res_addr_o;
+  wire [DATA_WIDTH-1:0] bb_res_din_o;
+  wire                  bb_res_en_o;
+  wire                  bb_res_we_o;
+  // BB return data and completion signals for the response engine.
+  reg  [DATA_WIDTH-1:0] bb_res_dout_i;
 
-  wire [            ADDR_WIDTH-1:0] bb_target_addr_o;
-  wire [            DATA_WIDTH-1:0] bb_target_din_o;
-  wire                              bb_target_en_o;
-  wire                              bb_target_we_o;
-  reg  [            DATA_WIDTH-1:0] bb_target_dout_i;
+  // BB address, data and transfer controls for the target engine.
+  wire [ADDR_WIDTH-1:0] bb_target_addr_o;
+  wire [DATA_WIDTH-1:0] bb_target_din_o;
+  wire                  bb_target_en_o;
+  wire                  bb_target_we_o;
+  // BB return data and completion signals for the target engine.
+  reg  [DATA_WIDTH-1:0] bb_target_dout_i;
 
   // Beginning of automatic wires (for undeclared instantiated-module outputs)
   wire                              ctrl_done_en;  // From initiator
@@ -133,14 +151,17 @@ module peripheral_dma_top_bb #(
   wire [TABLE_ENTRIES         -1:0] valid;  // From request_table
   // End of automatics
 
+  // Request table read and update addresses.
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_in_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_write_pos;
 
-  reg  [                       1:0] bb_arb;
-  reg  [                       1:0] nxt_bb_arb;
+  // Arbitration ownership and transfer activity for the shared bus.
+  reg [1:0] bb_arb;
+  reg [1:0] nxt_bb_arb;
 
-  wire                              bb_arb_active;
+  // Arbitration ownership and transfer activity for the shared bus.
+  wire bb_arb_active;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -150,9 +171,10 @@ module peripheral_dma_top_bb #(
   assign ctrl_in_read_pos  = 0;
   assign ctrl_write_pos    = 0;
 
+  // Connect the dma interface bb interface.
   peripheral_dma_interface_bb #(
     .TILEID(TILEID)
-  ) dma_interface_bb (
+  ) u_dma_interface_bb (
     .clk(clk),
     .rst(rst),
 
@@ -175,9 +197,10 @@ module peripheral_dma_top_bb #(
     .done(done[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the request table interface.
   peripheral_dma_request_table #(
     .GENERATE_INTERRUPT(GENERATE_INTERRUPT)
-  ) request_table (
+  ) u_request_table (
     .clk(clk),
     .rst(rst),
 
@@ -203,9 +226,10 @@ module peripheral_dma_top_bb #(
     .irq(irq[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma initiator bb interface.
   peripheral_dma_initiator_bb #(
     .TILEID(TILEID)
-  ) dma_initiator_bb (
+  ) u_dma_initiator_bb (
     .clk(clk),
     .rst(rst),
 
@@ -238,10 +262,11 @@ module peripheral_dma_top_bb #(
     .bb_res_dout_i(bb_res_dout_i[DATA_WIDTH-1:0])
   );
 
+  // Connect the dma target bb interface.
   peripheral_dma_target_bb #(
     .TILEID         (TILEID),
     .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
-  ) dma_target_bb (
+  ) u_dma_target_bb (
     // Outputs
     .clk(clk),
     .rst(rst),
@@ -261,34 +286,38 @@ module peripheral_dma_top_bb #(
     .bb_dout_i(bb_target_dout_i[DATA_WIDTH-1:0])
   );
 
-  always @(posedge clk) begin
+  // Register ownership of the shared bus.
+  always @(posedge clk) begin : p_register_owner
     if (rst) begin
-      bb_arb <= bb_arb_target;
+      bb_arb <= STATE_BB_ARB_TARGET;
     end else begin
       bb_arb <= nxt_bb_arb;
     end
   end
 
-  assign bb_arb_active = ((bb_arb == bb_arb_req) & bb_req_en_o) | ((bb_arb == bb_arb_resp) & bb_res_en_o) | ((bb_arb == bb_arb_target) & bb_target_en_o);
+  assign bb_arb_active = ((bb_arb == STATE_BB_ARB_REQ) & bb_req_en_o) | ((bb_arb == STATE_BB_ARB_RESP) & bb_res_en_o) |
+    ((bb_arb == STATE_BB_ARB_TARGET) & bb_target_en_o);
 
-  always @(*) begin
+  // Select the next owner among request, response and target traffic.
+  always @(*) begin : p_arbitrate_bus
     if (bb_arb_active) begin
       nxt_bb_arb = bb_arb;
     end else begin
       if (bb_target_en_o) begin
-        nxt_bb_arb = bb_arb_target;
+        nxt_bb_arb = STATE_BB_ARB_TARGET;
       end else if (bb_res_en_o) begin
-        nxt_bb_arb = bb_arb_resp;
+        nxt_bb_arb = STATE_BB_ARB_RESP;
       end else if (bb_req_en_o) begin
-        nxt_bb_arb = bb_arb_req;
+        nxt_bb_arb = STATE_BB_ARB_REQ;
       end else begin
-        nxt_bb_arb = bb_arb_target;
+        nxt_bb_arb = STATE_BB_ARB_TARGET;
       end
     end
   end
 
-  always @(*) begin
-    if (nxt_bb_arb == bb_arb_target) begin
+  // Route outputs from the selected engine to the shared bus.
+  always @(*) begin : p_route_bus
+    if (nxt_bb_arb == STATE_BB_ARB_TARGET) begin
       bb_addr_o        = bb_target_addr_o;
       bb_din_o         = bb_target_din_o;
       bb_en_o          = bb_target_en_o;
@@ -296,7 +325,7 @@ module peripheral_dma_top_bb #(
       bb_target_dout_i = bb_dout_i;
       bb_req_dout_i    = {DATA_WIDTH{1'b0}};
       bb_res_dout_i    = {DATA_WIDTH{1'b0}};
-    end else if (nxt_bb_arb == bb_arb_resp) begin
+    end else if (nxt_bb_arb == STATE_BB_ARB_RESP) begin
       bb_addr_o        = bb_res_addr_o;
       bb_din_o         = bb_res_din_o;
       bb_en_o          = bb_res_en_o;
@@ -304,7 +333,7 @@ module peripheral_dma_top_bb #(
       bb_res_dout_i    = bb_dout_i;
       bb_req_dout_i    = {DATA_WIDTH{1'b0}};
       bb_target_dout_i = {DATA_WIDTH{1'b0}};
-    end else if (nxt_bb_arb == bb_arb_req) begin
+    end else if (nxt_bb_arb == STATE_BB_ARB_REQ) begin
       bb_addr_o        = bb_req_addr_o;
       bb_din_o         = bb_req_din_o;
       bb_en_o          = bb_req_en_o;

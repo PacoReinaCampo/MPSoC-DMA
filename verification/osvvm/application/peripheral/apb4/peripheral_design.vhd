@@ -39,71 +39,95 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_apb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_apb4_pkg.all;
 
+-- Declare the APB4 interface used to bind the design under test.
 package peripheral_osvvm_design_pkg is
+
   component peripheral_osvvm_design is
     port (
-    pclk    : in  std_logic;
-    presetn : in  std_logic;
-    psel    : in  std_logic;
-    penable : in  std_logic;
-    paddr   : in  std_logic_vector(31 downto 0);
-    pwrite  : in  std_logic;
-    pwdata  : in  std_logic_vector(31 downto 0);
-    pstrb   : in  std_logic_vector(3 downto 0);
-    pprot   : in  std_logic_vector(2 downto 0);
-    prdata  : out std_logic_vector(31 downto 0);
-    pready  : out std_logic;
-    pslverr : out std_logic
+      -- Clock, reset and APB4 interface signals.
+      pclk    : in    std_logic;
+      presetn : in    std_logic;
+      psel    : in    std_logic;
+      penable : in    std_logic;
+      paddr   : in    std_logic_vector(31 downto 0);
+      pwrite  : in    std_logic;
+      pwdata  : in    std_logic_vector(31 downto 0);
+      pstrb   : in    std_logic_vector(3 downto 0);
+      pprot   : in    std_logic_vector(2 downto 0);
+      prdata  : out   std_logic_vector(31 downto 0);
+      pready  : out   std_logic;
+      pslverr : out   std_logic
     );
   end component peripheral_osvvm_design;
+
 end package peripheral_osvvm_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_apb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_apb4_pkg.all;
+
+-- Present the APB4 interface to the DMA testbench.
 
 entity peripheral_osvvm_design is
   port (
-    pclk    : in  std_logic;
-    presetn : in  std_logic;
-    psel    : in  std_logic;
-    penable : in  std_logic;
-    paddr   : in  std_logic_vector(31 downto 0);
-    pwrite  : in  std_logic;
-    pwdata  : in  std_logic_vector(31 downto 0);
-    pstrb   : in  std_logic_vector(3 downto 0);
-    pprot   : in  std_logic_vector(2 downto 0);
-    prdata  : out std_logic_vector(31 downto 0);
-    pready  : out std_logic;
-    pslverr : out std_logic
+    -- Clock, reset and APB4 interface signals.
+    pclk    : in    std_logic;
+    presetn : in    std_logic;
+    psel    : in    std_logic;
+    penable : in    std_logic;
+    paddr   : in    std_logic_vector(31 downto 0);
+    pwrite  : in    std_logic;
+    pwdata  : in    std_logic_vector(31 downto 0);
+    pstrb   : in    std_logic_vector(3 downto 0);
+    pprot   : in    std_logic_vector(2 downto 0);
+    prdata  : out   std_logic_vector(31 downto 0);
+    pready  : out   std_logic;
+    pslverr : out   std_logic
   );
 end entity peripheral_osvvm_design;
 
+-- Forward bus transactions to the two-tile DMA fixture.
+
 architecture rtl of peripheral_osvvm_design is
+
   component peripheral_dma_dut is
     port (
-    pclk    : in  std_logic;
-    presetn : in  std_logic;
-    psel    : in  std_logic;
-    penable : in  std_logic;
-    paddr   : in  std_logic_vector(31 downto 0);
-    pwrite  : in  std_logic;
-    pwdata  : in  std_logic_vector(31 downto 0);
-    pstrb   : in  std_logic_vector(3 downto 0);
-    pprot   : in  std_logic_vector(2 downto 0);
-    prdata  : out std_logic_vector(31 downto 0);
-    pready  : out std_logic;
-    pslverr : out std_logic
+      -- Clock, reset and APB4 interface signals.
+      pclk    : in    std_logic;
+      presetn : in    std_logic;
+      psel    : in    std_logic;
+      penable : in    std_logic;
+      paddr   : in    std_logic_vector(31 downto 0);
+      pwrite  : in    std_logic;
+      pwdata  : in    std_logic_vector(31 downto 0);
+      pstrb   : in    std_logic_vector(3 downto 0);
+      pprot   : in    std_logic_vector(2 downto 0);
+      prdata  : out   std_logic_vector(31 downto 0);
+      pready  : out   std_logic;
+      pslverr : out   std_logic
     );
   end component peripheral_dma_dut;
+
 begin
-  dut : peripheral_dma_dut
+
+  -- Connect the APB4 signals to the design under test.
+  u_dut : peripheral_dma_dut
     port map (
-      pclk => pclk, presetn => presetn, psel => psel, penable => penable, paddr => paddr,
-      pwrite => pwrite, pwdata => pwdata, pstrb => pstrb, pprot => pprot,
-      prdata => prdata, pready => pready, pslverr => pslverr
+      pclk    => pclk,
+      presetn => presetn,
+      psel    => psel,
+      penable => penable,
+      paddr   => paddr,
+      pwrite  => pwrite,
+      pwdata  => pwdata,
+      pstrb   => pstrb,
+      pprot   => pprot,
+      prdata  => prdata,
+      pready  => pready,
+      pslverr => pslverr
     );
+
 end architecture rtl;

@@ -38,16 +38,24 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Supply the ordered transactions for the test scenario.
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
   `uvm_object_utils(peripheral_uvm_sequence)
+  // Transaction count and control state.
   int count = 8;
 
-  function new(string name = "peripheral_uvm_sequence");
+  // Initialize the UVM sequence instance.
+  function new(
+  // Object name passed to the UVM base class.
+               string name = "peripheral_uvm_sequence");
     super.new(name);
   endfunction
 
+  // Issue the ordered stimulus items for this sequence.
   task body();
-    peripheral_uvm_sequence_item wr_item, rd_item;
+    // Write and read sequence items for this test.
+    peripheral_uvm_sequence_item wr_item;
+    peripheral_uvm_sequence_item rd_item;
     for (int i = 0; i < count; i++) begin
       wr_item = peripheral_uvm_sequence_item::type_id::create("wr_item");
       start_item(wr_item);

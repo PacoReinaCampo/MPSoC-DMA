@@ -40,33 +40,43 @@
 
 import peripheral_apb4_pkg::*;
 
+// Model the response and memory behavior of a bus target for transaction tests.
 module peripheral_design #(
+  // Number of words in the test memory.
   parameter MEM_DEPTH = 64
 ) (
-  input  logic                  pclk,
-  input  logic                  presetn,
+  // Bus clock and active-low reset.
+  input logic pclk,
+  input logic presetn,
 
-  input  logic [PADDR_SIZE-1:0] paddr,
-  input  logic [           2:0] pprot,
-  input  logic                  psel,
-  input  logic                  penable,
-  input  logic                  pwrite,
-  input  logic [PDATA_SIZE-1:0] pwdata,
-  input  logic [PSTRB_SIZE-1:0] pstrb,
+  // APB peripheral address and access controls for the bus.
+  input logic [PADDR_SIZE-1:0] paddr,
+  input logic [           2:0] pprot,
+  input logic                  psel,
+  input logic                  penable,
+  input logic                  pwrite,
+  input logic [PDATA_SIZE-1:0] pwdata,
+  input logic [PSTRB_SIZE-1:0] pstrb,
 
+  // APB read data, completion and error signals for the bus.
   output logic                  pready,
   output logic [PDATA_SIZE-1:0] prdata,
   output logic                  pslverr
 );
 
-  logic [PDATA_SIZE-1:0] memory [0:MEM_DEPTH-1];
+  // Storage used to service read and write requests.
+  logic [PDATA_SIZE-1:0] memory[0:MEM_DEPTH-1];
 
+  // Word index and access qualification for the test memory.
   wire [5:0] word_idx = paddr[7:2];
   wire       addr_oob = (paddr[PADDR_SIZE-1:8] != '0);
 
-  integer i, b;
+  // Loop indices for the local data path.
+  integer i;
+  integer b;
 
-  always @(posedge pclk or negedge presetn) begin
+  // Sample bus requests and update the target response on the rising edge.
+  always @(posedge pclk or negedge presetn) begin : p_respond_to_bus
     if (!presetn) begin
       for (i = 0; i < MEM_DEPTH; i = i + 1) begin
         memory[i] <= '0;
@@ -87,7 +97,7 @@ module peripheral_design #(
         if (pwrite && !addr_oob) begin
           for (b = 0; b < PSTRB_SIZE; b = b + 1) begin
             if (pstrb[b]) begin
-              memory[word_idx][8*b +: 8] <= pwdata[8*b +: 8];
+              memory[word_idx][8*b+:8] <= pwdata[8*b+:8];
             end
           end
         end

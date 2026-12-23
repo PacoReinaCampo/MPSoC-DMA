@@ -39,55 +39,75 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_bb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_bb_pkg.all;
 
+-- Declare the BB interface used to bind the design under test.
 package peripheral_osvvm_design_pkg is
+
   component peripheral_osvvm_design is
     port (
-    clk       : in  std_logic;
-    rst       : in  std_logic;
-    bb_addr_i : in  std_logic_vector(31 downto 0);
-    bb_din_i  : in  std_logic_vector(31 downto 0);
-    bb_en_i   : in  std_logic;
-    bb_we_i   : in  std_logic;
-    bb_dout_o : out std_logic_vector(31 downto 0)
+      -- Clock, reset and BB interface signals.
+      clk       : in    std_logic;
+      rst       : in    std_logic;
+      bb_addr_i : in    std_logic_vector(31 downto 0);
+      bb_din_i  : in    std_logic_vector(31 downto 0);
+      bb_en_i   : in    std_logic;
+      bb_we_i   : in    std_logic;
+      bb_dout_o : out   std_logic_vector(31 downto 0)
     );
   end component peripheral_osvvm_design;
+
 end package peripheral_osvvm_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_bb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_bb_pkg.all;
+
+-- Present the BB interface to the DMA testbench.
 
 entity peripheral_osvvm_design is
   port (
-    clk       : in  std_logic;
-    rst       : in  std_logic;
-    bb_addr_i : in  std_logic_vector(31 downto 0);
-    bb_din_i  : in  std_logic_vector(31 downto 0);
-    bb_en_i   : in  std_logic;
-    bb_we_i   : in  std_logic;
-    bb_dout_o : out std_logic_vector(31 downto 0)
+    -- Clock, reset and BB interface signals.
+    clk       : in    std_logic;
+    rst       : in    std_logic;
+    bb_addr_i : in    std_logic_vector(31 downto 0);
+    bb_din_i  : in    std_logic_vector(31 downto 0);
+    bb_en_i   : in    std_logic;
+    bb_we_i   : in    std_logic;
+    bb_dout_o : out   std_logic_vector(31 downto 0)
   );
 end entity peripheral_osvvm_design;
 
+-- Forward bus transactions to the two-tile DMA fixture.
+
 architecture rtl of peripheral_osvvm_design is
+
   component peripheral_dma_dut is
     port (
-    clk       : in  std_logic;
-    rst       : in  std_logic;
-    bb_addr_i : in  std_logic_vector(31 downto 0);
-    bb_din_i  : in  std_logic_vector(31 downto 0);
-    bb_en_i   : in  std_logic;
-    bb_we_i   : in  std_logic;
-    bb_dout_o : out std_logic_vector(31 downto 0)
+      -- Clock, reset and BB interface signals.
+      clk       : in    std_logic;
+      rst       : in    std_logic;
+      bb_addr_i : in    std_logic_vector(31 downto 0);
+      bb_din_i  : in    std_logic_vector(31 downto 0);
+      bb_en_i   : in    std_logic;
+      bb_we_i   : in    std_logic;
+      bb_dout_o : out   std_logic_vector(31 downto 0)
     );
   end component peripheral_dma_dut;
+
 begin
-  dut : peripheral_dma_dut
+
+  -- Connect the BB signals to the design under test.
+  u_dut : peripheral_dma_dut
     port map (
-      clk => clk, rst => rst, bb_addr_i => bb_addr_i, bb_din_i => bb_din_i,
-      bb_en_i => bb_en_i, bb_we_i => bb_we_i, bb_dout_o => bb_dout_o
+      clk       => clk,
+      rst       => rst,
+      bb_addr_i => bb_addr_i,
+      bb_din_i  => bb_din_i,
+      bb_en_i   => bb_en_i,
+      bb_we_i   => bb_we_i,
+      bb_dout_o => bb_dout_o
     );
+
 end architecture rtl;

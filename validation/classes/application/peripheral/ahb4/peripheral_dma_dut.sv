@@ -41,7 +41,9 @@
 import peripheral_dma_pkg::*;
 import peripheral_ahb4_pkg::*;
 
+// Connect two DMA tiles through request and response channels with local test memories.
 module peripheral_dma_dut (
+  // Bus clock and active-low reset.
   input  logic        hclk,
   input  logic        hresetn,
   input  logic        hsel,
@@ -57,37 +59,76 @@ module peripheral_dma_dut (
   output logic        hready,
   output logic        hresp
 );
-  wire rst = ~hresetn;
-  logic [31:0] mem0 [0:63];
-  logic [31:0] mem1 [0:63];
+  // Reset and local bus connections.
+  wire         rst = ~hresetn;
+  // Storage used to service read and write requests.
+  logic [31:0] mem0           [0:63];
+  logic [31:0] mem1           [0:63];
 
-  wire [FLIT_WIDTH-1:0] req_flit_01, res_flit_10;
-  wire req_valid_01, req_ready_01, res_valid_10, res_ready_10;
-  wire [FLIT_WIDTH-1:0] unused_flit_0, unused_flit_1;
-  wire unused_v0, unused_v1, unused_r0, unused_r1;
-  wire [3:0] irq0, irq1;
+  // Request path from tile 0 to tile 1 and reverse response path.
+  wire [FLIT_WIDTH-1:0] req_flit_01;
+  wire [FLIT_WIDTH-1:0] res_flit_10;
+  wire                  req_valid_01;
+  wire                  req_ready_01;
+  wire                  res_valid_10;
+  wire                  res_ready_10;
+  wire [FLIT_WIDTH-1:0] unused_flit_0;
+  wire [FLIT_WIDTH-1:0] unused_flit_1;
+  wire                  unused_v0;
+  wire                  unused_v1;
+  wire                  unused_r0;
+  wire                  unused_r1;
+  wire [           3:0] irq0;
+  wire [           3:0] irq1;
 
+  // AHB read data, completion and response status for the configuration port.
   wire [31:0] dma0_if_hrdata;
-  wire dma0_if_hready, dma0_if_hresp;
+  wire        dma0_if_hready;
+  wire        dma0_if_hresp;
 
-  wire        m0_hsel, m0_hwrite, m0_hmastlock, m1_hsel, m1_hwrite, m1_hmastlock;
-  wire [31:0] m0_haddr, m0_hwdata, m1_haddr, m1_hwdata;
-  wire [ 2:0] m0_hsize, m0_hburst, m1_hsize, m1_hburst;
-  wire [ 3:0] m0_hprot, m1_hprot;
-  wire [ 1:0] m0_htrans, m1_htrans;
+  // AHB address, write data and transfer controls for the bus.
+  wire        m0_hsel;
+  wire        m0_hwrite;
+  wire        m0_hmastlock;
+  wire        m1_hsel;
+  wire        m1_hwrite;
+  wire        m1_hmastlock;
+  wire [31:0] m0_haddr;
+  wire [31:0] m0_hwdata;
+  wire [31:0] m1_haddr;
+  wire [31:0] m1_hwdata;
+  wire [ 2:0] m0_hsize;
+  wire [ 2:0] m0_hburst;
+  wire [ 2:0] m1_hsize;
+  wire [ 2:0] m1_hburst;
+  wire [ 3:0] m0_hprot;
+  wire [ 3:0] m1_hprot;
+  wire [ 1:0] m0_htrans;
+  wire [ 1:0] m1_htrans;
 
-  logic        ext_active_r, ext_write_r;
+  // Registered external access information.
+  logic        ext_active_r;
+  logic        ext_write_r;
   logic [31:0] ext_addr_r;
   logic [31:0] ext_rdata_r;
 
-  logic        m0_active_r, m0_write_r, m1_active_r, m1_write_r;
-  logic [31:0] m0_addr_r, m1_addr_r;
-  logic [31:0] m0_hrdata_r, m1_hrdata_r;
+  // Bus signals for the two DMA masters.
+  logic        m0_active_r;
+  logic        m0_write_r;
+  logic        m1_active_r;
+  logic        m1_write_r;
+  logic [31:0] m0_addr_r;
+  logic [31:0] m1_addr_r;
+  logic [31:0] m0_hrdata_r;
+  logic [31:0] m1_hrdata_r;
 
+  // Select the DMA configuration region for the address phase.
   wire sel_dma_a = (haddr[11:8] == 4'h0);
 
+  // Loop indices for the local data path.
   integer i;
-  always @(posedge hclk) begin
+  // Model the registered behavior of the two test memories.
+  always @(posedge hclk) begin : p_model_memory
     if (rst) begin
       for (i = 0; i < 64; i = i + 1) begin
         mem0[i] <= 32'h0;
@@ -107,49 +148,42 @@ module peripheral_dma_dut (
       m1_hrdata_r  <= 32'h0;
     end else begin
       // Data phase writes
-      if (ext_active_r && ext_write_r && (ext_addr_r[11:8] == 4'h1))
-        mem0[ext_addr_r[7:2]] <= hwdata;
-      else if (m0_active_r && m0_write_r)
-        mem0[m0_addr_r[7:2]] <= m0_hwdata;
+      if (ext_active_r && ext_write_r && (ext_addr_r[11:8] == 4'h1)) mem0[ext_addr_r[7:2]] <= hwdata;
+      else if (m0_active_r && m0_write_r) mem0[m0_addr_r[7:2]] <= m0_hwdata;
 
-      if (ext_active_r && ext_write_r && (ext_addr_r[11:8] == 4'h2))
-        mem1[ext_addr_r[7:2]] <= hwdata;
-      else if (m1_active_r && m1_write_r)
-        mem1[m1_addr_r[7:2]] <= m1_hwdata;
+      if (ext_active_r && ext_write_r && (ext_addr_r[11:8] == 4'h2)) mem1[ext_addr_r[7:2]] <= hwdata;
+      else if (m1_active_r && m1_write_r) mem1[m1_addr_r[7:2]] <= m1_hwdata;
 
       // Address phase capture
       ext_active_r <= hsel & htrans[1];
       ext_write_r  <= hwrite;
       ext_addr_r   <= haddr;
       if (hsel && htrans[1] && !hwrite) begin
-        if (haddr[11:8] == 4'h1)
-          ext_rdata_r <= mem0[haddr[7:2]];
-        else if (haddr[11:8] == 4'h2)
-          ext_rdata_r <= mem1[haddr[7:2]];
-        else
-          ext_rdata_r <= 32'h0;
+        if (haddr[11:8] == 4'h1) ext_rdata_r <= mem0[haddr[7:2]];
+        else if (haddr[11:8] == 4'h2) ext_rdata_r <= mem1[haddr[7:2]];
+        else ext_rdata_r <= 32'h0;
       end
 
       m0_active_r <= m0_hsel & m0_htrans[1];
       m0_write_r  <= m0_hwrite;
       m0_addr_r   <= m0_haddr;
-      if (m0_hsel && m0_htrans[1] && !m0_hwrite)
-        m0_hrdata_r <= mem0[m0_haddr[7:2]];
+      if (m0_hsel && m0_htrans[1] && !m0_hwrite) m0_hrdata_r <= mem0[m0_haddr[7:2]];
 
       m1_active_r <= m1_hsel & m1_htrans[1];
       m1_write_r  <= m1_hwrite;
       m1_addr_r   <= m1_haddr;
-      if (m1_hsel && m1_htrans[1] && !m1_hwrite)
-        m1_hrdata_r <= mem1[m1_haddr[7:2]];
+      if (m1_hsel && m1_htrans[1] && !m1_hwrite) m1_hrdata_r <= mem1[m1_haddr[7:2]];
     end
   end
 
   assign hrdata = (ext_addr_r[11:8] == 4'h0) ? dma0_if_hrdata : ext_rdata_r;
   assign hready = (ext_addr_r[11:8] == 4'h0) ? dma0_if_hready : 1'b1;
-  assign hresp  = (ext_addr_r[11:8] == 4'h0) ? dma0_if_hresp  :
-                  (ext_active_r && (ext_addr_r[11:8] > 4'h2)) ? 1'b1 : 1'b0;
+  assign hresp = (ext_addr_r[11:8] == 4'h0) ? dma0_if_hresp : (ext_active_r && (ext_addr_r[11:8] > 4'h2)) ? 1'b1 : 1'b0;
 
-  peripheral_dma_top_ahb4 #(.TILEID(0)) u_dma_tile0 (
+  // Connect tile 0 to its local memory and the outbound request channel.
+  peripheral_dma_top_ahb4 #(
+    .TILEID(0)
+  ) u_dma_tile0 (
     .clk              (hclk),
     .rst              (rst),
     .noc_in_req_flit  (34'h0),
@@ -191,7 +225,10 @@ module peripheral_dma_dut (
     .irq              (irq0)
   );
 
-  peripheral_dma_top_ahb4 #(.TILEID(1)) u_dma_tile1 (
+  // Connect tile 1 to its local memory and the return channel.
+  peripheral_dma_top_ahb4 #(
+    .TILEID(1)
+  ) u_dma_tile1 (
     .clk              (hclk),
     .rst              (rst),
     .noc_in_req_flit  (req_flit_01),

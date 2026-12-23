@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for the transfer interface.
   input logic wb_clk_i
 );
+  // Wishbone reset, cycle control, payload and termination signals.
   logic                     wb_rst_i;
   logic [WB_ADDR_WIDTH-1:0] wb_adr_i;
   logic [WB_DATA_WIDTH-1:0] wb_dat_i;

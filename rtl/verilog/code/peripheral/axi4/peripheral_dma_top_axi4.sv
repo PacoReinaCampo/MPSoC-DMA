@@ -43,31 +43,39 @@
 import peripheral_dma_pkg::*;
 import peripheral_axi4_pkg::*;
 
+// Connect request tracking, initiator and target logic to the shared local bus.
 module peripheral_dma_top_axi4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16,
   parameter GENERATE_INTERRUPT     = 1
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // NoC request flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_req_flit,
   input                   noc_in_req_valid,
   output                  noc_in_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_res_flit,
   input                   noc_in_res_valid,
   output                  noc_in_res_ready,
 
+  // NoC request flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_req_flit,
   output                  noc_out_req_valid,
   input                   noc_out_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_res_flit,
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
@@ -78,20 +86,24 @@ module peripheral_dma_top_axi4 #(
   input                   axi4_if_awvalid,
   output                  axi4_if_awready,
 
+  // AXI write data channel for the configuration port.
   input  [DATA_WIDTH-1:0] axi4_if_wdata,
   input  [           3:0] axi4_if_wstrb,
   input                   axi4_if_wvalid,
   output                  axi4_if_wready,
 
-  output [           1:0] axi4_if_bresp,
-  output                  axi4_if_bvalid,
-  input                   axi4_if_bready,
+  // AXI write response channel for the configuration port.
+  output [1:0] axi4_if_bresp,
+  output       axi4_if_bvalid,
+  input        axi4_if_bready,
 
+  // AXI read address channel for the configuration port.
   input  [ADDR_WIDTH-1:0] axi4_if_araddr,
   input  [           2:0] axi4_if_arprot,
   input                   axi4_if_arvalid,
   output                  axi4_if_arready,
 
+  // AXI read data and handshake signals for the configuration port.
   output [DATA_WIDTH-1:0] axi4_if_rdata,
   output [           1:0] axi4_if_rresp,
   output                  axi4_if_rvalid,
@@ -103,25 +115,30 @@ module peripheral_dma_top_axi4 #(
   output reg                  axi4_awvalid,
   input                       axi4_awready,
 
+  // AXI write data channel for the bus.
   output reg [DATA_WIDTH-1:0] axi4_wdata,
   output reg [           3:0] axi4_wstrb,
   output reg                  axi4_wvalid,
   input                       axi4_wready,
 
-  input      [           1:0] axi4_bresp,
-  input                       axi4_bvalid,
-  output reg                  axi4_bready,
+  // AXI write response channel for the bus.
+  input      [1:0] axi4_bresp,
+  input            axi4_bvalid,
+  output reg       axi4_bready,
 
+  // AXI read address channel for the bus.
   output reg [ADDR_WIDTH-1:0] axi4_araddr,
   output reg [           2:0] axi4_arprot,
   output reg                  axi4_arvalid,
   input                       axi4_arready,
 
+  // AXI read data and handshake signals for the bus.
   input      [DATA_WIDTH-1:0] axi4_rdata,
   input      [           1:0] axi4_rresp,
   input                       axi4_rvalid,
   output reg                  axi4_rready,
 
+  // Completion interrupt outputs.
   output [TABLE_ENTRIES-1:0] irq
 );
 
@@ -129,74 +146,97 @@ module peripheral_dma_top_axi4 #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam axi4_arb_req    = 2'b00;
-  localparam axi4_arb_res    = 2'b01;
-  localparam axi4_arb_target = 2'b10;
+  // State encodings for shared bus arbitration.
+  localparam STATE_AXI4_ARB_REQ = 2'b00;
+  localparam STATE_AXI4_ARB_RES = 2'b01;
+  localparam STATE_AXI4_ARB_TARGET = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [            ADDR_WIDTH-1:0] axi4_req_awaddr;
-  wire [                       2:0] axi4_req_awprot;
-  wire                              axi4_req_awvalid;
-  reg                               axi4_req_awready;
-  wire [            DATA_WIDTH-1:0] axi4_req_wdata;
-  wire [                       3:0] axi4_req_wstrb;
-  wire                              axi4_req_wvalid;
-  reg                               axi4_req_wready;
-  reg  [                       1:0] axi4_req_bresp;
-  reg                               axi4_req_bvalid;
-  wire                              axi4_req_bready;
-  wire [            ADDR_WIDTH-1:0] axi4_req_araddr;
-  wire [                       2:0] axi4_req_arprot;
-  wire                              axi4_req_arvalid;
-  reg                               axi4_req_arready;
-  reg  [            DATA_WIDTH-1:0] axi4_req_rdata;
-  reg  [                       1:0] axi4_req_rresp;
-  reg                               axi4_req_rvalid;
-  wire                              axi4_req_rready;
+  // AXI write address channel for the request engine.
+  wire [ADDR_WIDTH-1:0] axi4_req_awaddr;
+  wire [           2:0] axi4_req_awprot;
+  wire                  axi4_req_awvalid;
+  // AXI write address channel for the request engine.
+  reg                   axi4_req_awready;
+  // AXI write data channel for the request engine.
+  wire [DATA_WIDTH-1:0] axi4_req_wdata;
+  wire [           3:0] axi4_req_wstrb;
+  wire                  axi4_req_wvalid;
+  // AXI write data channel for the request engine.
+  reg                   axi4_req_wready;
+  reg  [           1:0] axi4_req_bresp;
+  reg                   axi4_req_bvalid;
+  // AXI write response and read address channels for the request engine.
+  wire                  axi4_req_bready;
+  wire [ADDR_WIDTH-1:0] axi4_req_araddr;
+  wire [           2:0] axi4_req_arprot;
+  wire                  axi4_req_arvalid;
+  // AXI read data and handshake signals for the request engine.
+  reg                   axi4_req_arready;
+  reg  [DATA_WIDTH-1:0] axi4_req_rdata;
+  reg  [           1:0] axi4_req_rresp;
+  reg                   axi4_req_rvalid;
+  // AXI read data and handshake signals for the request engine.
+  wire                  axi4_req_rready;
 
-  wire [            ADDR_WIDTH-1:0] axi4_res_awaddr;
-  wire [                       2:0] axi4_res_awprot;
-  wire                              axi4_res_awvalid;
-  reg                               axi4_res_awready;
-  wire [            DATA_WIDTH-1:0] axi4_res_wdata;
-  wire [                       3:0] axi4_res_wstrb;
-  wire                              axi4_res_wvalid;
-  reg                               axi4_res_wready;
-  reg  [                       1:0] axi4_res_bresp;
-  reg                               axi4_res_bvalid;
-  wire                              axi4_res_bready;
-  wire [            ADDR_WIDTH-1:0] axi4_res_araddr;
-  wire [                       2:0] axi4_res_arprot;
-  wire                              axi4_res_arvalid;
-  reg                               axi4_res_arready;
-  reg  [            DATA_WIDTH-1:0] axi4_res_rdata;
-  reg  [                       1:0] axi4_res_rresp;
-  reg                               axi4_res_rvalid;
-  wire                              axi4_res_rready;
+  // AXI write address channel for the response engine.
+  wire [ADDR_WIDTH-1:0] axi4_res_awaddr;
+  wire [           2:0] axi4_res_awprot;
+  wire                  axi4_res_awvalid;
+  // AXI write address channel for the response engine.
+  reg                   axi4_res_awready;
+  // AXI write data channel for the response engine.
+  wire [DATA_WIDTH-1:0] axi4_res_wdata;
+  wire [           3:0] axi4_res_wstrb;
+  wire                  axi4_res_wvalid;
+  // AXI write data channel for the response engine.
+  reg                   axi4_res_wready;
+  reg  [           1:0] axi4_res_bresp;
+  reg                   axi4_res_bvalid;
+  // AXI write response and read address channels for the response engine.
+  wire                  axi4_res_bready;
+  wire [ADDR_WIDTH-1:0] axi4_res_araddr;
+  wire [           2:0] axi4_res_arprot;
+  wire                  axi4_res_arvalid;
+  // AXI read data and handshake signals for the response engine.
+  reg                   axi4_res_arready;
+  reg  [DATA_WIDTH-1:0] axi4_res_rdata;
+  reg  [           1:0] axi4_res_rresp;
+  reg                   axi4_res_rvalid;
+  // AXI read data and handshake signals for the response engine.
+  wire                  axi4_res_rready;
 
-  wire [            ADDR_WIDTH-1:0] axi4_target_awaddr;
-  wire [                       2:0] axi4_target_awprot;
-  wire                              axi4_target_awvalid;
-  reg                               axi4_target_awready;
-  wire [            DATA_WIDTH-1:0] axi4_target_wdata;
-  wire [                       3:0] axi4_target_wstrb;
-  wire                              axi4_target_wvalid;
-  reg                               axi4_target_wready;
-  reg  [                       1:0] axi4_target_bresp;
-  reg                               axi4_target_bvalid;
-  wire                              axi4_target_bready;
-  wire [            ADDR_WIDTH-1:0] axi4_target_araddr;
-  wire [                       2:0] axi4_target_arprot;
-  wire                              axi4_target_arvalid;
-  reg                               axi4_target_arready;
-  reg  [            DATA_WIDTH-1:0] axi4_target_rdata;
-  reg  [                       1:0] axi4_target_rresp;
-  reg                               axi4_target_rvalid;
-  wire                              axi4_target_rready;
+  // AXI write address channel for the target engine.
+  wire [ADDR_WIDTH-1:0] axi4_target_awaddr;
+  wire [           2:0] axi4_target_awprot;
+  wire                  axi4_target_awvalid;
+  // AXI write address channel for the target engine.
+  reg                   axi4_target_awready;
+  // AXI write data channel for the target engine.
+  wire [DATA_WIDTH-1:0] axi4_target_wdata;
+  wire [           3:0] axi4_target_wstrb;
+  wire                  axi4_target_wvalid;
+  // AXI write data channel for the target engine.
+  reg                   axi4_target_wready;
+  reg  [           1:0] axi4_target_bresp;
+  reg                   axi4_target_bvalid;
+  // AXI write response and read address channels for the target engine.
+  wire                  axi4_target_bready;
+  wire [ADDR_WIDTH-1:0] axi4_target_araddr;
+  wire [           2:0] axi4_target_arprot;
+  wire                  axi4_target_arvalid;
+  // AXI read data and handshake signals for the target engine.
+  reg                   axi4_target_arready;
+  reg  [DATA_WIDTH-1:0] axi4_target_rdata;
+  reg  [           1:0] axi4_target_rresp;
+  reg                   axi4_target_rvalid;
+  // AXI read data and handshake signals for the target engine.
+  wire                  axi4_target_rready;
 
+  // Completion feedback for the selected request table slot.
   wire                              ctrl_done_en;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;
@@ -212,17 +252,20 @@ module peripheral_dma_top_axi4 #(
   wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;
   wire [TABLE_ENTRIES         -1:0] valid;
 
+  // Request table read and update addresses.
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_in_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_write_pos;
 
-  reg  [                       1:0] axi4_arb;
-  reg  [                       1:0] nxt_axi4_arb;
+  // Arbitration ownership and transfer activity for the shared bus.
+  reg [1:0] axi4_arb;
+  reg [1:0] nxt_axi4_arb;
 
-  wire                              axi4_req_active;
-  wire                              axi4_res_active;
-  wire                              axi4_target_active;
-  wire                              axi4_arb_active;
+  // Active engines participating in bus arbitration.
+  wire axi4_req_active;
+  wire axi4_res_active;
+  wire axi4_target_active;
+  wire axi4_arb_active;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -232,13 +275,14 @@ module peripheral_dma_top_axi4 #(
   assign ctrl_in_read_pos  = 0;
   assign ctrl_write_pos    = 0;
 
+  // Connect the dma interface axi4 interface.
   peripheral_dma_interface_axi4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID)
-  ) dma_interface_axi4 (
+  ) u_dma_interface_axi4 (
     .clk(clk),
     .rst(rst),
 
@@ -279,11 +323,12 @@ module peripheral_dma_top_axi4 #(
     .done(done[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma request table interface.
   peripheral_dma_request_table #(
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .GENERATE_INTERRUPT    (GENERATE_INTERRUPT)
-  ) dma_request_table (
+  ) u_dma_request_table (
     .clk(clk),
     .rst(rst),
 
@@ -309,6 +354,7 @@ module peripheral_dma_top_axi4 #(
     .irq(irq[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma initiator axi4 interface.
   peripheral_dma_initiator_axi4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -316,7 +362,7 @@ module peripheral_dma_top_axi4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_axi4 (
+  ) u_dma_initiator_axi4 (
     .clk(clk),
     .rst(rst),
 
@@ -385,6 +431,7 @@ module peripheral_dma_top_axi4 #(
     .axi4_res_rready(axi4_res_rready)
   );
 
+  // Connect the dma target axi4 interface.
   peripheral_dma_target_axi4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -392,7 +439,7 @@ module peripheral_dma_top_axi4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_target_axi4 (
+  ) u_dma_target_axi4 (
     .clk(clk),
     .rst(rst),
 
@@ -429,66 +476,71 @@ module peripheral_dma_top_axi4 #(
     .axi4_rready(axi4_target_rready)
   );
 
-  always @(posedge clk) begin
+  // Register ownership of the shared bus.
+  always @(posedge clk) begin : p_register_owner
     if (rst) begin
-      axi4_arb <= axi4_arb_target;
+      axi4_arb <= STATE_AXI4_ARB_TARGET;
     end else begin
       axi4_arb <= nxt_axi4_arb;
     end
   end
 
-  assign axi4_req_active    = axi4_req_arvalid | axi4_req_rready;
-  assign axi4_res_active    = axi4_res_awvalid | axi4_res_wvalid | axi4_res_bready;
-  assign axi4_target_active = axi4_target_awvalid | axi4_target_wvalid | axi4_target_bready | axi4_target_arvalid | axi4_target_rready;
+  assign axi4_req_active = axi4_req_arvalid | axi4_req_rready;
+  assign axi4_res_active = axi4_res_awvalid | axi4_res_wvalid | axi4_res_bready;
+  assign axi4_target_active = axi4_target_awvalid | axi4_target_wvalid | axi4_target_bready | axi4_target_arvalid |
+    axi4_target_rready;
 
-  assign axi4_arb_active    = ((axi4_arb == axi4_arb_req) & axi4_req_active) | ((axi4_arb == axi4_arb_res) & axi4_res_active) | ((axi4_arb == axi4_arb_target) & axi4_target_active);
+  assign axi4_arb_active = ((axi4_arb == STATE_AXI4_ARB_REQ) & axi4_req_active) |
+    ((axi4_arb == STATE_AXI4_ARB_RES) & axi4_res_active) | ((axi4_arb == STATE_AXI4_ARB_TARGET) & axi4_target_active);
 
-  always @(*) begin
+  // Select the next owner among request, response and target traffic.
+  always @(*) begin : p_arbitrate_bus
     if (axi4_arb_active) begin
       nxt_axi4_arb = axi4_arb;
     end else begin
       if (axi4_target_active) begin
-        nxt_axi4_arb = axi4_arb_target;
+        nxt_axi4_arb = STATE_AXI4_ARB_TARGET;
       end else if (axi4_res_active) begin
-        nxt_axi4_arb = axi4_arb_res;
+        nxt_axi4_arb = STATE_AXI4_ARB_RES;
       end else if (axi4_req_active) begin
-        nxt_axi4_arb = axi4_arb_req;
+        nxt_axi4_arb = STATE_AXI4_ARB_REQ;
       end else begin
-        nxt_axi4_arb = axi4_arb_target;
+        nxt_axi4_arb = STATE_AXI4_ARB_TARGET;
       end
     end
   end
 
-  always @(*) begin
-    axi4_awaddr         = {ADDR_WIDTH{1'b0}};
-    axi4_awprot         = AXI_PROTECTION_NORMAL;
-    axi4_awvalid        = 1'b0;
-    axi4_wdata          = {DATA_WIDTH{1'b0}};
-    axi4_wstrb          = 4'b0000;
-    axi4_wvalid         = 1'b0;
-    axi4_bready         = 1'b0;
-    axi4_araddr         = {ADDR_WIDTH{1'b0}};
-    axi4_arprot         = AXI_PROTECTION_NORMAL;
-    axi4_arvalid        = 1'b0;
-    axi4_rready         = 1'b0;
+  // Route outputs from the selected engine to the shared bus.
+  always @(*) begin : p_route_bus
+    axi4_awaddr  = {ADDR_WIDTH{1'b0}};
+    axi4_awprot  = AXI_PROTECTION_NORMAL;
+    axi4_awvalid = 1'b0;
+    axi4_wdata   = {DATA_WIDTH{1'b0}};
+    axi4_wstrb   = 4'b0000;
+    axi4_wvalid  = 1'b0;
+    axi4_bready  = 1'b0;
+    axi4_araddr  = {ADDR_WIDTH{1'b0}};
+    axi4_arprot  = AXI_PROTECTION_NORMAL;
+    axi4_arvalid = 1'b0;
+    axi4_rready  = 1'b0;
 
-    axi4_req_awready    = 1'b0;
-    axi4_req_wready     = 1'b0;
-    axi4_req_bresp      = AXI_RESPONSE_OKAY;
-    axi4_req_bvalid     = 1'b0;
-    axi4_req_arready    = 1'b0;
-    axi4_req_rdata      = {DATA_WIDTH{1'b0}};
-    axi4_req_rresp      = AXI_RESPONSE_OKAY;
-    axi4_req_rvalid     = 1'b0;
+    axi4_req_awready = 1'b0;
+    axi4_req_wready  = 1'b0;
+    axi4_req_bresp   = AXI_RESPONSE_OKAY;
+    axi4_req_bvalid  = 1'b0;
+    axi4_req_arready = 1'b0;
+    axi4_req_rdata   = {DATA_WIDTH{1'b0}};
+    axi4_req_rresp   = AXI_RESPONSE_OKAY;
+    axi4_req_rvalid  = 1'b0;
 
-    axi4_res_awready    = 1'b0;
-    axi4_res_wready     = 1'b0;
-    axi4_res_bresp      = AXI_RESPONSE_OKAY;
-    axi4_res_bvalid     = 1'b0;
-    axi4_res_arready    = 1'b0;
-    axi4_res_rdata      = {DATA_WIDTH{1'b0}};
-    axi4_res_rresp      = AXI_RESPONSE_OKAY;
-    axi4_res_rvalid     = 1'b0;
+    axi4_res_awready = 1'b0;
+    axi4_res_wready  = 1'b0;
+    axi4_res_bresp   = AXI_RESPONSE_OKAY;
+    axi4_res_bvalid  = 1'b0;
+    axi4_res_arready = 1'b0;
+    axi4_res_rdata   = {DATA_WIDTH{1'b0}};
+    axi4_res_rresp   = AXI_RESPONSE_OKAY;
+    axi4_res_rvalid  = 1'b0;
 
     axi4_target_awready = 1'b0;
     axi4_target_wready  = 1'b0;
@@ -499,7 +551,7 @@ module peripheral_dma_top_axi4 #(
     axi4_target_rresp   = AXI_RESPONSE_OKAY;
     axi4_target_rvalid  = 1'b0;
 
-    if (axi4_arb == axi4_arb_target) begin
+    if (axi4_arb == STATE_AXI4_ARB_TARGET) begin
       axi4_awaddr         = axi4_target_awaddr;
       axi4_awprot         = axi4_target_awprot;
       axi4_awvalid        = axi4_target_awvalid;
@@ -519,7 +571,7 @@ module peripheral_dma_top_axi4 #(
       axi4_target_rdata   = axi4_rdata;
       axi4_target_rresp   = axi4_rresp;
       axi4_target_rvalid  = axi4_rvalid;
-    end else if (axi4_arb == axi4_arb_res) begin
+    end else if (axi4_arb == STATE_AXI4_ARB_RES) begin
       axi4_awaddr      = axi4_res_awaddr;
       axi4_awprot      = axi4_res_awprot;
       axi4_awvalid     = axi4_res_awvalid;
@@ -539,7 +591,7 @@ module peripheral_dma_top_axi4 #(
       axi4_res_rdata   = axi4_rdata;
       axi4_res_rresp   = axi4_rresp;
       axi4_res_rvalid  = axi4_rvalid;
-    end else if (axi4_arb == axi4_arb_req) begin
+    end else if (axi4_arb == STATE_AXI4_ARB_REQ) begin
       axi4_awaddr      = axi4_req_awaddr;
       axi4_awprot      = axi4_req_awprot;
       axi4_awvalid     = axi4_req_awvalid;

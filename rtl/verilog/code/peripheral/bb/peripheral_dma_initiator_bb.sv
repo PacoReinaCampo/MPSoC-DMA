@@ -41,8 +41,10 @@
 
 import peripheral_dma_pkg::*;
 
+// Connect the bus request engine to the NoC request and response paths.
 module peripheral_dma_initiator_bb #(
   // parameters
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH             = 32,
   parameter DATA_WIDTH             = 32,
   parameter TABLE_ENTRIES          = 4,
@@ -50,6 +52,7 @@ module peripheral_dma_initiator_bb #(
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
@@ -57,16 +60,20 @@ module peripheral_dma_initiator_bb #(
   output [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos,
   input  [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req,
 
+  // Completion feedback for the selected request table slot.
   output [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output                              ctrl_done_en,
 
+  // Request validity and completion indicators.
   input [TABLE_ENTRIES-1:0] valid,
 
   // NOC-Interface
+  // Outgoing NoC flit and ready/valid handshake.
   output [FLIT_WIDTH-1:0] noc_out_flit,
   output                  noc_out_valid,
   input                   noc_out_ready,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -103,7 +110,8 @@ module peripheral_dma_initiator_bb #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  peripheral_dma_initiator_req_bb dma_initiator_req_bb (
+  // Connect the dma initiator req bb interface.
+  peripheral_dma_initiator_req_bb u_dma_initiator_req_bb (
 
     .clk(clk),
     .rst(rst),
@@ -123,10 +131,11 @@ module peripheral_dma_initiator_bb #(
     .req_data_ready(req_data_ready)
   );
 
+  // Connect the dma initiator nocreq interface.
   peripheral_dma_initiator_nocreq #(
     .TILEID         (TILEID),
     .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
-  ) dma_initiator_nocreq (
+  ) u_dma_initiator_nocreq (
     .clk(clk),
     .rst(rst),
 
@@ -151,9 +160,10 @@ module peripheral_dma_initiator_bb #(
     .req_size      (req_size[DMA_REQFIELD_SIZE_WIDTH-3:0])
   );
 
+  // Connect the dma initiator nocres bb interface.
   peripheral_dma_initiator_nocres_bb #(
     .NOC_PACKET_SIZE(NOC_PACKET_SIZE)
-  ) dma_initiator_nocres_bb (
+  ) u_dma_initiator_nocres_bb (
     .clk(clk),
     .rst(rst),
 

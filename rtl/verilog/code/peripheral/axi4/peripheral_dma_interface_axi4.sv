@@ -42,15 +42,20 @@
 import peripheral_dma_pkg::*;
 import peripheral_axi4_pkg::*;
 
+// Translate configuration bus accesses into masked request writes and status reads.
 module peripheral_dma_interface_axi4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = 2,
 
+  // Tile identifier used for packet routing.
   parameter TILEID = 0
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
@@ -67,9 +72,9 @@ module peripheral_dma_interface_axi4 #(
   output                  axi4_if_wready,
 
   // AXI4-Lite Write Response Channel
-  output [           1:0] axi4_if_bresp,
-  output                  axi4_if_bvalid,
-  input                   axi4_if_bready,
+  output [1:0] axi4_if_bresp,
+  output       axi4_if_bvalid,
+  input        axi4_if_bready,
 
   // AXI4-Lite Read Address Channel
   input  [ADDR_WIDTH-1:0] axi4_if_araddr,
@@ -83,6 +88,7 @@ module peripheral_dma_interface_axi4 #(
   output                  axi4_if_rvalid,
   input                   axi4_if_rready,
 
+  // Request table update fields and write controls.
   output [DMA_REQUEST_WIDTH     -1:0] if_write_req,
   output [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos,
   output [DMA_REQMASK_WIDTH     -1:0] if_write_select,
@@ -94,6 +100,7 @@ module peripheral_dma_interface_axi4 #(
   output                              if_valid_en,
   output                              if_validrd_en,
 
+  // Flags for completed requests.
   input [TABLE_ENTRIES-1:0] done
 );
 
@@ -101,15 +108,18 @@ module peripheral_dma_interface_axi4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  reg                   aw_latched;
-  reg  [ADDR_WIDTH-1:0] awaddr_r;
-  reg                   w_latched;
-  reg  [DATA_WIDTH-1:0] wdata_r;
-  reg                   bvalid_r;
+  // Buffered AXI write address, data and response state.
+  reg                  aw_latched;
+  reg [ADDR_WIDTH-1:0] awaddr_r;
+  reg                  w_latched;
+  reg [DATA_WIDTH-1:0] wdata_r;
+  reg                  bvalid_r;
 
-  reg                   rvalid_r;
-  reg  [DATA_WIDTH-1:0] rdata_r;
+  // Registered read response held until accepted.
+  reg                  rvalid_r;
+  reg [DATA_WIDTH-1:0] rdata_r;
 
+  // AXI channel acceptance conditions and captured write data.
   wire                  aw_accept;
   wire                  w_accept;
   wire                  wr_fire;
@@ -117,6 +127,7 @@ module peripheral_dma_interface_axi4 #(
   wire [ADDR_WIDTH-1:0] wr_addr;
   wire [DATA_WIDTH-1:0] wr_data;
 
+  // Elaboration index for the replicated logic.
   genvar i;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -127,34 +138,41 @@ module peripheral_dma_interface_axi4 #(
   assign axi4_if_awready = ~aw_latched & ~bvalid_r;
   assign axi4_if_wready  = ~w_latched & ~bvalid_r;
 
-  assign aw_accept       = axi4_if_awvalid & axi4_if_awready;
-  assign w_accept        = axi4_if_wvalid & axi4_if_wready;
-  assign wr_fire         = (aw_latched | aw_accept) & (w_latched | w_accept);
+  assign aw_accept = axi4_if_awvalid & axi4_if_awready;
+  assign w_accept  = axi4_if_wvalid & axi4_if_wready;
+  assign wr_fire   = (aw_latched | aw_accept) & (w_latched | w_accept);
 
-  assign wr_addr         = aw_latched ? awaddr_r : axi4_if_awaddr;
-  assign wr_data         = w_latched ? wdata_r : axi4_if_wdata;
+  assign wr_addr = aw_latched ? awaddr_r : axi4_if_awaddr;
+  assign wr_data = w_latched ? wdata_r : axi4_if_wdata;
 
   assign axi4_if_arready = ~rvalid_r & ~wr_fire;
   assign rd_fire         = axi4_if_arvalid & axi4_if_arready;
 
   // Register write / status interface
-  assign if_write_req    = {wr_data[DMA_REQFIELD_LADDR_WIDTH-1:0], wr_data[DMA_REQFIELD_SIZE_WIDTH-1:0], wr_data[DMA_REQFIELD_RTILE_WIDTH-1:0], wr_data[DMA_REQFIELD_RADDR_WIDTH-1:0], wr_data[0]};
+  assign if_write_req = {
+    wr_data[DMA_REQFIELD_LADDR_WIDTH-1:0],
+    wr_data[DMA_REQFIELD_SIZE_WIDTH-1:0],
+    wr_data[DMA_REQFIELD_RTILE_WIDTH-1:0],
+    wr_data[DMA_REQFIELD_RADDR_WIDTH-1:0],
+    wr_data[0]
+  };
 
-  assign if_write_pos    = wr_addr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
-  assign if_write_en     = wr_fire;
+  assign if_write_pos = wr_addr[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
+  assign if_write_en  = wr_fire;
 
-  assign if_valid_pos    = wr_fire ? wr_addr[TABLE_ENTRIES_PTRWIDTH+4:5] : axi4_if_araddr[TABLE_ENTRIES_PTRWIDTH+4:5];
-  assign if_valid_en     = wr_fire & (wr_addr[4:0] == 5'h14);
-  assign if_validrd_en   = rd_fire & (axi4_if_araddr[4:0] == 5'h14);
-  assign if_valid_set    = wr_fire | (~wr_fire & ~done[if_valid_pos]);
+  assign if_valid_pos  = wr_fire ? wr_addr[TABLE_ENTRIES_PTRWIDTH+4:5] : axi4_if_araddr[TABLE_ENTRIES_PTRWIDTH+4:5];
+  assign if_valid_en   = wr_fire & (wr_addr[4:0] == 5'h14);
+  assign if_validrd_en = rd_fire & (axi4_if_araddr[4:0] == 5'h14);
+  assign if_valid_set  = wr_fire | (~wr_fire & ~done[if_valid_pos]);
 
-  assign axi4_if_bvalid  = bvalid_r;
-  assign axi4_if_bresp   = AXI_RESPONSE_OKAY;
-  assign axi4_if_rvalid  = rvalid_r;
-  assign axi4_if_rdata   = rdata_r;
-  assign axi4_if_rresp   = AXI_RESPONSE_OKAY;
+  assign axi4_if_bvalid = bvalid_r;
+  assign axi4_if_bresp  = AXI_RESPONSE_OKAY;
+  assign axi4_if_rvalid = rvalid_r;
+  assign axi4_if_rdata  = rdata_r;
+  assign axi4_if_rresp  = AXI_RESPONSE_OKAY;
 
-  always @(posedge clk) begin
+  // Capture bus access information for the configuration interface.
+  always @(posedge clk) begin : p_capture_access
     if (rst) begin
       aw_latched <= 1'b0;
       awaddr_r   <= {ADDR_WIDTH{1'b0}};
@@ -199,6 +217,7 @@ module peripheral_dma_interface_axi4 #(
 
   // This assumes, that mask and address match
   generate
+    // Decode the write mask one descriptor field at a time.
     for (i = 0; i < DMA_REQMASK_WIDTH; i = i + 1) begin : gen_write_select
       assign if_write_select[i] = (wr_addr[4:2] == i[2:0]);
     end

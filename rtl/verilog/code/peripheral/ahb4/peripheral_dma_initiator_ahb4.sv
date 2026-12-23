@@ -41,8 +41,10 @@
 
 import peripheral_dma_pkg::*;
 
+// Connect the bus request engine to the NoC request and response paths.
 module peripheral_dma_initiator_ahb4 #(
   // parameters
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH             = 32,
   parameter DATA_WIDTH             = 32,
   parameter TABLE_ENTRIES          = 4,
@@ -50,6 +52,7 @@ module peripheral_dma_initiator_ahb4 #(
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
@@ -57,16 +60,20 @@ module peripheral_dma_initiator_ahb4 #(
   output [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos,
   input  [     DMA_REQUEST_WIDTH-1:0] ctrl_read_req,
 
+  // Completion feedback for the selected request table slot.
   output [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output                              ctrl_done_en,
 
+  // Request validity and completion indicators.
   input [TABLE_ENTRIES-1:0] valid,
 
   // NOC-Interface
+  // Outgoing NoC flit and ready/valid handshake.
   output [FLIT_WIDTH-1:0] noc_out_flit,
   output                  noc_out_valid,
   input                   noc_out_ready,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -82,6 +89,7 @@ module peripheral_dma_initiator_ahb4 #(
   output [           1:0] ahb4_req_htrans,
   output                  ahb4_req_hmastlock,
 
+  // AHB read data, completion and response status for the request engine.
   input [DATA_WIDTH-1:0] ahb4_req_hrdata,
   input                  ahb4_req_hready,
   input                  ahb4_req_hresp,
@@ -97,6 +105,7 @@ module peripheral_dma_initiator_ahb4 #(
   output [           1:0] ahb4_res_htrans,
   output                  ahb4_res_hmastlock,
 
+  // AHB read data, completion and response status for the response engine.
   input [DATA_WIDTH-1:0] ahb4_res_hrdata,
   input                  ahb4_res_hready,
   input                  ahb4_res_hresp
@@ -106,6 +115,7 @@ module peripheral_dma_initiator_ahb4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Local read data and transfer controls for the packet generator.
   wire [DATA_WIDTH             -1:0] req_data;
   wire                               req_data_ready;
   wire                               req_data_valid;
@@ -118,10 +128,11 @@ module peripheral_dma_initiator_ahb4 #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Connect the dma initiator req ahb4 interface.
   peripheral_dma_initiator_req_ahb4 #(
     .ADDR_WIDTH(ADDR_WIDTH),
     .DATA_WIDTH(DATA_WIDTH)
-  ) dma_initiator_req_ahb4 (
+  ) u_dma_initiator_req_ahb4 (
     .clk(clk),
     .rst(rst),
 
@@ -148,6 +159,7 @@ module peripheral_dma_initiator_ahb4 #(
     .req_data_ready(req_data_ready)
   );
 
+  // Connect the dma initiator nocreq interface.
   peripheral_dma_initiator_nocreq #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -155,7 +167,7 @@ module peripheral_dma_initiator_ahb4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocreq (
+  ) u_dma_initiator_nocreq (
     .clk(clk),
     .rst(rst),
 
@@ -180,13 +192,14 @@ module peripheral_dma_initiator_ahb4 #(
     .req_size      (req_size[DMA_REQFIELD_SIZE_WIDTH-3:0])
   );
 
+  // Connect the dma initiator nocres ahb4 interface.
   peripheral_dma_initiator_nocres_ahb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocres_ahb4 (
+  ) u_dma_initiator_nocres_ahb4 (
     .clk(clk),
     .rst(rst),
 

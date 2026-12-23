@@ -38,19 +38,27 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Pass observed transactions to the checking path.
 class peripheral_uvm_monitor extends uvm_monitor;
   `uvm_component_utils(peripheral_uvm_monitor)
 
+  // Analysis connections for completed transactions.
   uvm_analysis_imp #(peripheral_uvm_sequence_item, peripheral_uvm_monitor) in_imp;
   uvm_analysis_port #(peripheral_uvm_sequence_item) ap;
 
-  function new(string name = "peripheral_uvm_monitor", uvm_component parent = null);
+  // Initialize the UVM monitor instance.
+  function new(input string name = "peripheral_uvm_monitor",  // UVM instance name.
+               input uvm_component parent = null  // Parent component in the UVM hierarchy.
+                 );
     super.new(name, parent);
     in_imp = new("in_imp", this);
     ap     = new("ap", this);
   endfunction
 
-  function void write(peripheral_uvm_sequence_item t);
+  // Accept a completed transaction from the analysis connection.
+  function void write(
+  // Completed bus transaction.
+                      peripheral_uvm_sequence_item t);
     ap.write(t);
   endfunction
 endclass

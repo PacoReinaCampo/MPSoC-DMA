@@ -38,19 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Pass observed transactions to the checking path.
 class peripheral_monitor;
+  // Mailbox connections between transaction processing stages.
   mailbox #(peripheral_transaction) driver_to_monitor;
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(
-    mailbox #(peripheral_transaction) driver_to_monitor,
-    mailbox #(peripheral_transaction) monitor_to_scoreboard
-  );
+  // Initialize the monitor instance.
+  function new(mailbox#(peripheral_transaction) driver_to_monitor,  // Completed transactions from the driver.
+               mailbox#(peripheral_transaction) monitor_to_scoreboard  // Samples delivered for checking.
+                 );
     this.driver_to_monitor     = driver_to_monitor;
     this.monitor_to_scoreboard = monitor_to_scoreboard;
   endfunction
 
+  // Forward completed transactions for checking.
   task run();
+    // Transaction used for this step of the test.
     peripheral_transaction tr;
     forever begin
       driver_to_monitor.get(tr);

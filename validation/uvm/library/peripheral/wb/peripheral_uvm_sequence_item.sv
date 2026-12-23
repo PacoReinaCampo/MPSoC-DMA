@@ -38,19 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Represent one transfer and the response fields used for checking.
 class peripheral_uvm_sequence_item extends uvm_sequence_item;
-  typedef enum bit [1:0] { OP_WRITE = 2'd0, OP_READ = 2'd1, OP_POLL = 2'd2 } op_e;
-  op_e       op;
-  bit [31:0] addr;
-  bit [31:0] wdata;
-  bit [31:0] rdata;
-  bit [31:0] expected;
-  bit        check_data;
-  bit        err;
+  // Transaction opcodes for writes, reads and completion polling.
+  typedef enum bit [1:0] {
+    OPCODE_WRITE = 2'd0,
+    OPCODE_READ  = 2'd1,
+    OPCODE_POLL  = 2'd2
+  } operation_t;
+  // Operation, transaction payload and checking information.
+  operation_t        op;
+  bit         [31:0] addr;
+  bit         [31:0] wdata;
+  bit         [31:0] rdata;
+  bit         [31:0] expected;
+  bit                check_data;
+  bit                err;
 
   `uvm_object_utils(peripheral_uvm_sequence_item)
 
-  function new(string name = "peripheral_uvm_sequence_item");
+  // Initialize the UVM sequence item instance.
+  function new(
+  // Object name passed to the UVM base class.
+               string name = "peripheral_uvm_sequence_item");
     super.new(name);
   endfunction
 endclass

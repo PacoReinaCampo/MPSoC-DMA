@@ -39,152 +39,211 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-library osvvm;
-use osvvm.CoveragePkg.all;
-use work.peripheral_tl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
+library osvvm;
+  use osvvm.CoveragePkg.all;
+  use work.peripheral_tl_pkg.all;
+
+-- Provide the TileLink reference interface and test support.
 package peripheral_osvvm_model_pkg is
 
   component peripheral_osvvm_model is
     generic (
-    MEM_DEPTH : positive := 64
+      -- Number of addressable memory words.
+      MEM_DEPTH : positive := 64
     );
     port (
-    clk       : in  std_logic;
-    rst_n     : in  std_logic;
+      -- Clock, reset and TileLink interface signals.
+      clk   : in    std_logic;
+      rst_n : in    std_logic;
 
-    -- Channel A (Master -> Slave)
-    a_valid   : in  std_logic;
-    a_ready   : out std_logic;
-    a_opcode  : in  std_logic_vector(2 downto 0);
-    a_param   : in  std_logic_vector(2 downto 0);
-    a_size    : in  std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-    a_source  : in  std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-    a_address : in  std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
-    a_mask    : in  std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
-    a_data    : in  std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-    a_corrupt : in  std_logic;
+      -- Channel A (Master -> Slave)
+      a_valid   : in    std_logic;
+      a_ready   : out   std_logic;
+      a_opcode  : in    std_logic_vector(2 downto 0);
+      a_param   : in    std_logic_vector(2 downto 0);
+      a_size    : in    std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+      a_source  : in    std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+      a_address : in    std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
+      a_mask    : in    std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
+      a_data    : in    std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+      a_corrupt : in    std_logic;
 
-    -- Channel D (Slave -> Master)
-    d_valid   : out std_logic;
-    d_ready   : in  std_logic;
-    d_opcode  : out std_logic_vector(2 downto 0);
-    d_param   : out std_logic_vector(1 downto 0);
-    d_size    : out std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-    d_source  : out std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-    d_sink    : out std_logic;
-    d_denied  : out std_logic;
-    d_data    : out std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-    d_corrupt : out std_logic
+      -- Channel D (Slave -> Master)
+      d_valid   : out   std_logic;
+      d_ready   : in    std_logic;
+      d_opcode  : out   std_logic_vector(2 downto 0);
+      d_param   : out   std_logic_vector(1 downto 0);
+      d_size    : out   std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+      d_source  : out   std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+      d_sink    : out   std_logic;
+      d_denied  : out   std_logic;
+      d_data    : out   std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+      d_corrupt : out   std_logic
     );
   end component peripheral_osvvm_model;
 
+  -- Coverage bin indices for the test sequence.
   constant COV_BIN_FULL_WRITE : natural := 0;
   constant COV_BIN_PART_WRITE : natural := 1;
   constant COV_BIN_READBACK   : natural := 2;
   constant COV_BIN_CORNER     : natural := 3;
 
+  -- OSVVM bins for the exercised bus operations.
+
   subtype bus_cov_bins_t is CovBinType(0 to 3);
 
+  -- Initialize the target count and clear the hit count for each bin.
+
   function init_bus_cov return bus_cov_bins_t;
-  procedure mark_bus_bin(
+  -- Record a hit for the selected bus scenario.
+
+  procedure mark_bus_bin (
+    -- Update the hit count in the supplied coverage array.
     variable bins : inout bus_cov_bins_t;
-    constant idx  : in natural
+    -- Coverage state or sample index for this operation.
+    constant IDX : in natural
   );
-  function all_bus_bins_covered(bins : bus_cov_bins_t) return boolean;
+  -- Check whether every required bus scenario has run.
+
+  function all_bus_bins_covered (
+    -- Coverage state or sample index for this operation.
+    bins : bus_cov_bins_t
+  ) return boolean;
 
 end package peripheral_osvvm_model_pkg;
 
 package body peripheral_osvvm_model_pkg is
+
+  -- Initialize the target count and clear the hit count for each bin.
+
   function init_bus_cov return bus_cov_bins_t is
+
+    -- Set up the initial bin contents before returning the array.
     variable res : bus_cov_bins_t;
+
   begin
+
     for i in res'range loop
+
       res(i) := (
-        BinVal  => (1 => (i, i)),
-        Action  => COV_COUNT,
-        Count   => 0,
-        AtLeast => 1,
-        Weight  => 1
-      );
+                  BinVal  => (1 => (i, i)),
+                  Action  => COV_COUNT,
+                  Count   => 0,
+                  AtLeast => 1,
+                  Weight  => 1
+                );
+
     end loop;
+
     return res;
+
   end function;
 
-  procedure mark_bus_bin(
+  -- Record a hit for the selected bus scenario.
+
+  procedure mark_bus_bin (
+    -- Update the hit count in the supplied coverage array.
     variable bins : inout bus_cov_bins_t;
-    constant idx  : in natural
+    -- Coverage state or sample index for this operation.
+    constant IDX : in natural
   ) is
   begin
-    bins(idx).Count := bins(idx).Count + 1;
+
+    bins(IDX).Count := bins(IDX).Count + 1;
+
   end procedure;
 
-  function all_bus_bins_covered(bins : bus_cov_bins_t) return boolean is
+  -- Check whether every required bus scenario has run.
+
+  function all_bus_bins_covered (
+    -- Coverage state or sample index for this operation.
+    bins : bus_cov_bins_t
+  ) return boolean is
   begin
+
     for i in bins'range loop
+
       if bins(i).Count < bins(i).AtLeast then
         return false;
       end if;
+
     end loop;
+
     return true;
+
   end function;
+
 end package body peripheral_osvvm_model_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_tl_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_tl_pkg.all;
+
+-- Provide the TileLink reference target for bus comparisons.
 
 entity peripheral_osvvm_model is
   generic (
+    -- Number of addressable memory words.
     MEM_DEPTH : positive := 64
   );
   port (
-    clk       : in  std_logic;
-    rst_n     : in  std_logic;
+    -- Clock, reset and TileLink interface signals.
+    clk   : in    std_logic;
+    rst_n : in    std_logic;
 
     -- Channel A (Master -> Slave)
-    a_valid   : in  std_logic;
-    a_ready   : out std_logic;
-    a_opcode  : in  std_logic_vector(2 downto 0);
-    a_param   : in  std_logic_vector(2 downto 0);
-    a_size    : in  std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-    a_source  : in  std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-    a_address : in  std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
-    a_mask    : in  std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
-    a_data    : in  std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-    a_corrupt : in  std_logic;
+    a_valid   : in    std_logic;
+    a_ready   : out   std_logic;
+    a_opcode  : in    std_logic_vector(2 downto 0);
+    a_param   : in    std_logic_vector(2 downto 0);
+    a_size    : in    std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+    a_source  : in    std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+    a_address : in    std_logic_vector(TL_ADDR_WIDTH - 1 downto 0);
+    a_mask    : in    std_logic_vector(TL_MASK_WIDTH - 1 downto 0);
+    a_data    : in    std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+    a_corrupt : in    std_logic;
 
     -- Channel D (Slave -> Master)
-    d_valid   : out std_logic;
-    d_ready   : in  std_logic;
-    d_opcode  : out std_logic_vector(2 downto 0);
-    d_param   : out std_logic_vector(1 downto 0);
-    d_size    : out std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
-    d_source  : out std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
-    d_sink    : out std_logic;
-    d_denied  : out std_logic;
-    d_data    : out std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-    d_corrupt : out std_logic
+    d_valid   : out   std_logic;
+    d_ready   : in    std_logic;
+    d_opcode  : out   std_logic_vector(2 downto 0);
+    d_param   : out   std_logic_vector(1 downto 0);
+    d_size    : out   std_logic_vector(TL_SIZE_WIDTH - 1 downto 0);
+    d_source  : out   std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0);
+    d_sink    : out   std_logic;
+    d_denied  : out   std_logic;
+    d_data    : out   std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+    d_corrupt : out   std_logic
   );
 end entity peripheral_osvvm_model;
 
+-- Model the TileLink target with word storage and protocol responses.
+
 architecture behavioral of peripheral_osvvm_model is
+
+  -- Words indexed by the decoded bus address.
+
   type mem_t is array (0 to MEM_DEPTH - 1) of std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
-  signal memory      : mem_t := (others => (others => '0'));
-  signal d_valid_q   : std_logic := '0';
-  signal d_opcode_q  : std_logic_vector(2 downto 0) := TL_D_ACCESS_ACK;
-  signal d_param_q   : std_logic_vector(1 downto 0) := "00";
-  signal d_size_q    : std_logic_vector(TL_SIZE_WIDTH - 1 downto 0) := (others => '0');
+
+  -- Word storage and registered bus responses.
+  signal memory      : mem_t                                          := (others => (others => '0'));
+  signal d_valid_q   : std_logic                                      := '0';
+  signal d_opcode_q  : std_logic_vector(2 downto 0)                   := TL_D_ACCESS_ACK;
+  signal d_param_q   : std_logic_vector(1 downto 0)                   := "00";
+  signal d_size_q    : std_logic_vector(TL_SIZE_WIDTH - 1 downto 0)   := (others => '0');
   signal d_source_q  : std_logic_vector(TL_SOURCE_WIDTH - 1 downto 0) := (others => '0');
-  signal d_sink_q    : std_logic := '0';
-  signal d_denied_q  : std_logic := '0';
-  signal d_data_q    : std_logic_vector(TL_DATA_WIDTH - 1 downto 0) := (others => '0');
-  signal d_corrupt_q : std_logic := '0';
+  signal d_sink_q    : std_logic                                      := '0';
+  signal d_denied_q  : std_logic                                      := '0';
+  signal d_data_q    : std_logic_vector(TL_DATA_WIDTH - 1 downto 0)   := (others => '0');
+  signal d_corrupt_q : std_logic                                      := '0';
   signal a_ready_i   : std_logic;
+
 begin
+
   a_ready_i <= not d_valid_q;
   a_ready   <= a_ready_i;
   d_valid   <= d_valid_q;
@@ -197,11 +256,16 @@ begin
   d_data    <= d_data_q;
   d_corrupt <= d_corrupt_q;
 
-  process (clk, rst_n)
+  -- Decode bus accesses and update the memory and response registers.
+  p_bus_memory : process (clk, rst_n)
+
+    -- Decode the word index and assemble the selected byte lanes.
     variable idx      : integer range 0 to MEM_DEPTH - 1;
     variable addr_oob : boolean;
     variable word_v   : std_logic_vector(TL_DATA_WIDTH - 1 downto 0);
+
   begin
+
     if rst_n = '0' then
       memory      <= (others => (others => '0'));
       d_valid_q   <= '0';
@@ -228,7 +292,9 @@ begin
         d_sink_q   <= '0';
 
         case a_opcode is
+
           when TL_A_PUT_FULL_DATA | TL_A_PUT_PARTIAL_DATA =>
+
             d_opcode_q  <= TL_D_ACCESS_ACK;
             d_data_q    <= (others => '0');
             d_corrupt_q <= '0';
@@ -237,15 +303,20 @@ begin
             else
               d_denied_q <= '0';
               word_v     := memory(idx);
+
               for b in 0 to TL_MASK_WIDTH - 1 loop
+
                 if a_mask(b) = '1' then
                   word_v(8 * b + 7 downto 8 * b) := a_data(8 * b + 7 downto 8 * b);
                 end if;
+
               end loop;
+
               memory(idx) <= word_v;
             end if;
 
           when TL_A_GET =>
+
             d_opcode_q <= TL_D_ACCESS_ACK_DATA;
             if addr_oob then
               d_denied_q  <= '1';
@@ -258,12 +329,17 @@ begin
             end if;
 
           when others =>
+
             d_opcode_q  <= TL_D_ACCESS_ACK;
             d_denied_q  <= '1';
             d_corrupt_q <= '0';
             d_data_q    <= (others => '0');
+
         end case;
+
       end if;
     end if;
-  end process;
+
+  end process p_bus_memory;
+
 end architecture behavioral;

@@ -43,17 +43,23 @@
 import peripheral_dma_pkg::*;
 import peripheral_tl_pkg::*;
 
+// Consume response packets and track completion of local DMA requests.
 module peripheral_dma_initiator_nocres_tl #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Total bits per flit, including its type.
   parameter FLIT_WIDTH = 34,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
 
+  // Interface widths and sizing parameters.
   parameter NOC_PACKET_SIZE = 16,
 
+  // State encodings for the transfer sequence.
   parameter STATE_WIDTH    = 3,
   parameter STATE_IDLE     = 3'b000,
   parameter STATE_GET_ADDR = 3'b001,
@@ -61,9 +67,11 @@ module peripheral_dma_initiator_nocres_tl #(
   parameter STATE_GET_SIZE = 3'b011,
   parameter STATE_DATA_D   = 3'b100
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -71,10 +79,10 @@ module peripheral_dma_initiator_nocres_tl #(
   // TileLink UL Channel A (Write Master Request)
   output     [           2:0] tl_a_opcode,
   output     [           2:0] tl_a_param,
-  output     [   TL_SZW-1:0]  tl_a_size,
-  output     [  TL_SRCW-1:0]  tl_a_source,
+  output     [    TL_SZW-1:0] tl_a_size,
+  output     [   TL_SRCW-1:0] tl_a_source,
   output     [ADDR_WIDTH-1:0] tl_a_address,
-  output     [   TL_DBW-1:0]  tl_a_mask,
+  output     [    TL_DBW-1:0] tl_a_mask,
   output     [DATA_WIDTH-1:0] tl_a_data,
   output                      tl_a_corrupt,
   output reg                  tl_a_valid,
@@ -83,8 +91,8 @@ module peripheral_dma_initiator_nocres_tl #(
   // TileLink UL Channel D (Write Master Response)
   input      [           2:0] tl_d_opcode,
   input      [           2:0] tl_d_param,
-  input      [   TL_SZW-1:0]  tl_d_size,
-  input      [  TL_SRCW-1:0]  tl_d_source,
+  input      [    TL_SZW-1:0] tl_d_size,
+  input      [   TL_SRCW-1:0] tl_d_source,
   input                       tl_d_sink,
   input                       tl_d_denied,
   input      [DATA_WIDTH-1:0] tl_d_data,
@@ -92,6 +100,7 @@ module peripheral_dma_initiator_nocres_tl #(
   input                       tl_d_valid,
   output reg                  tl_d_ready,
 
+  // Completion feedback for the selected request table slot.
   output reg [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output reg                              ctrl_done_en
 );
@@ -100,20 +109,24 @@ module peripheral_dma_initiator_nocres_tl #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  reg  [           STATE_WIDTH-1:0] state;
-  reg  [           STATE_WIDTH-1:0] nxt_state;
-  reg  [            ADDR_WIDTH-1:0] resp_address;
-  reg  [            ADDR_WIDTH-1:0] nxt_resp_address;
-  reg                               last_packet_of_response;
-  reg                               nxt_last_packet_of_response;
-  reg  [TABLE_ENTRIES_PTRWIDTH-1:0] resp_id;
-  reg  [TABLE_ENTRIES_PTRWIDTH-1:0] nxt_resp_id;
+  // Current state and transfer context.
+  reg [           STATE_WIDTH-1:0] state;
+  reg [           STATE_WIDTH-1:0] nxt_state;
+  reg [            ADDR_WIDTH-1:0] resp_address;
+  reg [            ADDR_WIDTH-1:0] nxt_resp_address;
+  reg                              last_packet_of_response;
+  reg                              nxt_last_packet_of_response;
+  reg [TABLE_ENTRIES_PTRWIDTH-1:0] resp_id;
+  reg [TABLE_ENTRIES_PTRWIDTH-1:0] nxt_resp_id;
 
-  wire [            FLIT_WIDTH-1:0] buf_flit;
-  wire                              buf_valid;
-  reg                               buf_ready;
+  // Payload and valid flag from the packet buffer.
+  wire [FLIT_WIDTH-1:0] buf_flit;
+  wire                  buf_valid;
+  // Backpressure from the consumer of the buffered packet.
+  reg                   buf_ready;
 
-  wire                              buf_last_flit;
+  // End-of-packet indication for the current buffered flit.
+  wire buf_last_flit;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -122,7 +135,7 @@ module peripheral_dma_initiator_nocres_tl #(
   // Input buffer that stores flits until we have one complete packet
   peripheral_dma_packet_buffer #(
     .FIFO_DEPTH(NOC_PACKET_SIZE)
-  ) dma_packet_buffer (
+  ) u_dma_packet_buffer (
     .clk(clk),
     .rst(rst),
 
@@ -140,10 +153,11 @@ module peripheral_dma_initiator_nocres_tl #(
   );
 
   // Is this the last flit of a packet?
-  assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
+  assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) |
+    (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
 
   // TileLink UL Channel A static fields (PutFullData request)
-  assign tl_a_opcode  = TL_A_PUT_FULL_DATA;
+  assign tl_a_opcode  = OPCODE_TL_A_PUT_FULL_DATA;
   assign tl_a_param   = 3'b000;
   assign tl_a_size    = TL_SIZE_WORD;
   assign tl_a_source  = 8'h01;
@@ -153,7 +167,7 @@ module peripheral_dma_initiator_nocres_tl #(
   assign tl_a_corrupt = 1'b0;
 
   // Next state, counting, control signals
-  always @(*) begin
+  always @(*) begin : p_decode_response
     nxt_resp_id                 = resp_id;
     nxt_resp_address            = resp_address;
     nxt_last_packet_of_response = last_packet_of_response;
@@ -230,7 +244,8 @@ module peripheral_dma_initiator_nocres_tl #(
     endcase
   end
 
-  always @(posedge clk) begin
+  // Register the response state and transfer address.
+  always @(posedge clk) begin : p_register_response
     if (rst) begin
       state                   <= STATE_IDLE;
       resp_address            <= 32'h0;

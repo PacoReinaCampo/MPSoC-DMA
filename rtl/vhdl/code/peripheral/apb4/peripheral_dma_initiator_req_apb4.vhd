@@ -42,91 +42,88 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_dma_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_dma_pkg.all;
+-- Fetch local payload words over APB4 for an outgoing request.
 
 entity peripheral_dma_initiator_req_apb4 is
   generic (
+    -- Data path widths and transfer configuration.
     ADDR_WIDTH : integer := 32;
     DATA_WIDTH : integer := 32
   );
   port (
-    clk : in std_logic;
-    rst : in std_logic;
+    -- Clock and reset for this interface.
+    clk : in    std_logic;
+    rst : in    std_logic;
 
     -- APB4 read interface
-    apb4_req_psel    : out std_logic;
-    apb4_req_penable : out std_logic;
-    apb4_req_paddr   : out std_logic_vector(ADDR_WIDTH-1 downto 0);
-    apb4_req_pwrite  : out std_logic;
-    apb4_req_pwdata  : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    apb4_req_pstrb   : out std_logic_vector(3 downto 0);
-    apb4_req_pprot   : out std_logic_vector(2 downto 0);
+    apb4_req_psel    : out   std_logic;
+    apb4_req_penable : out   std_logic;
+    apb4_req_paddr   : out   std_logic_vector(ADDR_WIDTH - 1 downto 0);
+    apb4_req_pwrite  : out   std_logic;
+    apb4_req_pwdata  : out   std_logic_vector(DATA_WIDTH - 1 downto 0);
+    apb4_req_pstrb   : out   std_logic_vector(3 downto 0);
+    apb4_req_pprot   : out   std_logic_vector(2 downto 0);
 
-    apb4_req_prdata  : in std_logic_vector(DATA_WIDTH-1 downto 0);
-    apb4_req_pready  : in std_logic;
-    apb4_req_pslverr : in std_logic;
+    -- APB4 read data signals for the initiator read path.
+    apb4_req_prdata  : in    std_logic_vector(DATA_WIDTH - 1 downto 0);
+    apb4_req_pready  : in    std_logic;
+    apb4_req_pslverr : in    std_logic;
 
-    req_start      : in  std_logic;
-    req_is_l2r     : in  std_logic;
-    req_size       : in  std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
-    req_laddr      : in  std_logic_vector(ADDR_WIDTH-1 downto 0);
-    req_data_valid : out std_logic;
-    req_data       : out std_logic_vector(DATA_WIDTH-1 downto 0);
-    req_data_ready : in  std_logic
+    -- Local transfer command and payload flow control.
+    req_start      : in    std_logic;
+    req_is_l2r     : in    std_logic;
+    req_size       : in    std_logic_vector(DMA_REQFIELD_SIZE_WIDTH - 3 downto 0);
+    req_laddr      : in    std_logic_vector(ADDR_WIDTH - 1 downto 0);
+    req_data_valid : out   std_logic;
+    req_data       : out   std_logic_vector(DATA_WIDTH - 1 downto 0);
+    req_data_ready : in    std_logic
   );
 end peripheral_dma_initiator_req_apb4;
 
+-- Decouple local read completion from packet transmission with a data FIFO.
+
 architecture rtl of peripheral_dma_initiator_req_apb4 is
 
-  ------------------------------------------------------------------------------
-  -- Constants
-  ------------------------------------------------------------------------------
+  -- Local bus request state encodings.
+  constant STATE_APB_REQ_IDLE   : std_logic_vector(1 downto 0) := "00";
+  constant STATE_APB_REQ_SETUP  : std_logic_vector(1 downto 0) := "01";
+  constant STATE_APB_REQ_ACCESS : std_logic_vector(1 downto 0) := "10";
+  constant STATE_APB_REQ_WAIT   : std_logic_vector(1 downto 0) := "11";
 
-  constant APB_REQ_IDLE   : std_logic_vector(1 downto 0) := "00";
-  constant APB_REQ_SETUP  : std_logic_vector(1 downto 0) := "01";
-  constant APB_REQ_ACCESS : std_logic_vector(1 downto 0) := "10";
-  constant APB_REQ_WAIT   : std_logic_vector(1 downto 0) := "11";
+  -- Queue of three local data words.
 
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
-
-  type data_fifo_t is array (0 to 2) of std_logic_vector(DATA_WIDTH-1 downto 0);
-
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
+  type data_fifo_t is array (0 to 2) of std_logic_vector(DATA_WIDTH - 1 downto 0);
 
   -- State logic
   signal apb4_req_state     : std_logic_vector(1 downto 0);
   signal nxt_apb4_req_state : std_logic_vector(1 downto 0);
 
   -- Counter for the state machine for loaded words
-  signal apb4_req_count     : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
-  signal nxt_apb4_req_count : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH-3 downto 0);
+  signal apb4_req_count     : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH - 3 downto 0);
+  signal nxt_apb4_req_count : std_logic_vector(DMA_REQFIELD_SIZE_WIDTH - 3 downto 0);
 
   -- The fifo between APB4 and NoC
   signal data_fifo      : data_fifo_t;
   signal data_fifo_pop  : std_logic;
   signal data_fifo_push : std_logic;
 
-  signal data_fifo_out : std_logic_vector(DATA_WIDTH-1 downto 0);
-  signal data_fifo_in  : std_logic_vector(DATA_WIDTH-1 downto 0);
+  -- Words presented at the queue output and input.
+  signal data_fifo_out : std_logic_vector(DATA_WIDTH - 1 downto 0);
+  signal data_fifo_in  : std_logic_vector(DATA_WIDTH - 1 downto 0);
 
   -- Shift register for current position (4th bit is full mark)
   signal data_fifo_pos : std_logic_vector(3 downto 0);
 
+  -- Occupancy flags controlling local bus and packet flow.
   signal data_fifo_empty : std_logic;
   signal data_fifo_ready : std_logic;
 
 begin
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
 
   -- Connect the fifo signals to the ports
   data_fifo_pop  <= req_data_ready;
@@ -139,8 +136,9 @@ begin
   data_fifo_ready <= reduce_nor(data_fifo_pos(3 downto 2));
 
   -- FIFO position pointer logic
-  processing_0 : process (clk)
+  p_fifo_position : process (clk)
   begin
+
     if (rising_edge(clk)) then
       if (rst = '1') then
         data_fifo_pos <= "0001";
@@ -152,18 +150,22 @@ begin
         data_fifo_pos <= data_fifo_pos;
       end if;
     end if;
-  end process;
+
+  end process p_fifo_position;
 
   -- FIFO data shifting logic
-  processing_1 : process (clk)
+  p_fifo_data : process (clk)
   begin
+
     if (rising_edge(clk)) then
+
       for i in 0 to 2 loop
+
         if (data_fifo_pop = '1') then
-          if (data_fifo_push = '1' and data_fifo_pos(i+1) = '1') then
+          if (data_fifo_push = '1' and data_fifo_pos(i + 1) = '1') then
             data_fifo(i) <= data_fifo_in;
           elsif (i < 2) then
-            data_fifo(i) <= data_fifo(i+1);
+            data_fifo(i) <= data_fifo(i + 1);
           else
             data_fifo(i) <= data_fifo(i);
           end if;
@@ -172,9 +174,12 @@ begin
         else
           data_fifo(i) <= data_fifo(i);
         end if;
+
       end loop;
+
     end if;
-  end process;
+
+  end process p_fifo_data;
 
   -- APB4 interface logic (read-only master)
   apb4_req_pwrite <= '0';
@@ -186,8 +191,9 @@ begin
   apb4_req_paddr <= std_logic_vector(unsigned(req_laddr) + (resize(unsigned(apb4_req_count), ADDR_WIDTH) sll 2));
 
   -- Next state, combinatorial signals and counting
-  processing_2 : process (apb4_req_state, apb4_req_count, req_start, req_is_l2r, req_size, apb4_req_pready, data_fifo_ready)
+  p_request_control : process (apb4_req_state, apb4_req_count, req_start, req_is_l2r, req_size, apb4_req_pready, data_fifo_ready)
   begin
+
     -- Signal defaults
     apb4_req_psel      <= '0';
     apb4_req_penable   <= '0';
@@ -195,57 +201,74 @@ begin
     data_fifo_push     <= '0';
 
     case (apb4_req_state) is
-      when APB_REQ_IDLE =>
+
+      when STATE_APB_REQ_IDLE =>
+
         if (req_start = '1' and req_is_l2r = '1') then
-          nxt_apb4_req_state <= APB_REQ_SETUP;
+          nxt_apb4_req_state <= STATE_APB_REQ_SETUP;
         else
-          nxt_apb4_req_state <= APB_REQ_IDLE;
+          nxt_apb4_req_state <= STATE_APB_REQ_IDLE;
         end if;
+
         nxt_apb4_req_count <= (others => '0');
-      when APB_REQ_SETUP =>
+
+      when STATE_APB_REQ_SETUP =>
+
         -- APB4 Setup phase
         apb4_req_psel      <= '1';
         apb4_req_penable   <= '0';
-        nxt_apb4_req_state <= APB_REQ_ACCESS;
-      when APB_REQ_ACCESS =>
+        nxt_apb4_req_state <= STATE_APB_REQ_ACCESS;
+
+      when STATE_APB_REQ_ACCESS =>
+
         -- APB4 Access phase
         apb4_req_psel    <= '1';
         apb4_req_penable <= '1';
+
         if (apb4_req_pready = '1') then
           data_fifo_push     <= '1';
-          nxt_apb4_req_count <= std_logic_vector(unsigned(apb4_req_count) + to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2));
-          if (unsigned(apb4_req_count) = unsigned(req_size) - to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH-2)) then
-            nxt_apb4_req_state <= APB_REQ_IDLE;
+          nxt_apb4_req_count <= std_logic_vector(unsigned(apb4_req_count) + to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH - 2));
+          if (unsigned(apb4_req_count) = unsigned(req_size) - to_unsigned(1, DMA_REQFIELD_SIZE_WIDTH - 2)) then
+            nxt_apb4_req_state <= STATE_APB_REQ_IDLE;
           elsif (data_fifo_ready = '1') then
-            nxt_apb4_req_state <= APB_REQ_SETUP;
+            nxt_apb4_req_state <= STATE_APB_REQ_SETUP;
           else
-            nxt_apb4_req_state <= APB_REQ_WAIT;
+            nxt_apb4_req_state <= STATE_APB_REQ_WAIT;
           end if;
         else
-          nxt_apb4_req_state <= APB_REQ_ACCESS;
+          nxt_apb4_req_state <= STATE_APB_REQ_ACCESS;
         end if;
-      when APB_REQ_WAIT =>
+
+      when STATE_APB_REQ_WAIT =>
+
         if (data_fifo_ready = '1') then
-          nxt_apb4_req_state <= APB_REQ_SETUP;
+          nxt_apb4_req_state <= STATE_APB_REQ_SETUP;
         else
-          nxt_apb4_req_state <= APB_REQ_WAIT;
+          nxt_apb4_req_state <= STATE_APB_REQ_WAIT;
         end if;
+
       when others =>
-        nxt_apb4_req_state <= APB_REQ_IDLE;
+
+        nxt_apb4_req_state <= STATE_APB_REQ_IDLE;
+
     end case;
-  end process;
+
+  end process p_request_control;
 
   -- Sequential part of the state machine
-  processing_3 : process (clk)
+  p_request_registers : process (clk)
   begin
+
     if (rising_edge(clk)) then
       if (rst = '1') then
-        apb4_req_state <= APB_REQ_IDLE;
+        apb4_req_state <= STATE_APB_REQ_IDLE;
         apb4_req_count <= (others => '0');
       else
         apb4_req_state <= nxt_apb4_req_state;
         apb4_req_count <= nxt_apb4_req_count;
       end if;
     end if;
-  end process;
+
+  end process p_request_registers;
+
 end rtl;

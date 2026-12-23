@@ -38,21 +38,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Combine the driver, monitor and stimulus source for one verification interface.
 class peripheral_agent;
+  // Verification components and their connections.
   peripheral_driver    driver;
   peripheral_monitor   monitor;
   peripheral_generator generator;
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(virtual peripheral_design_if vif, mailbox #(peripheral_transaction) monitor_to_scoreboard);
+  // Initialize the agent instance.
+  function new(virtual peripheral_design_if vif,  // Virtual interface to the design under test.
+               mailbox#(peripheral_transaction) monitor_to_scoreboard  // Samples delivered for checking.
+                 );
     generator_to_driver = new();
-    driver    = new(generator_to_driver, vif);
-    monitor   = new(monitor_to_scoreboard, vif);
-    generator = new(generator_to_driver);
+    driver              = new(generator_to_driver, vif);
+    monitor             = new(monitor_to_scoreboard, vif);
+    generator           = new(generator_to_driver);
   endfunction
 
+  // Start the transaction processing components concurrently.
   task run();
-    fork
+    // Run the verification workers concurrently.
+    fork : blk_run_components
       driver.run();
       monitor.run();
       generator.run();

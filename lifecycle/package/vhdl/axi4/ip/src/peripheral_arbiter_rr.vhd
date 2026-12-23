@@ -42,80 +42,103 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Select the next requester using round-robin priority.
 
 entity peripheral_arbiter_rr is
   generic (
+    -- Number of competing requesters.
     N : integer := 2
-    );
+  );
   port (
-    req     : in  std_logic_vector(N-1 downto 0);
-    en      : in  std_logic;
-    gnt     : in  std_logic_vector(N-1 downto 0);
-    nxt_gnt : out std_logic_vector(N-1 downto 0)
-    );
+    -- Request bits, arbitration enable and grant vectors.
+    req     : in    std_logic_vector(N - 1 downto 0);
+    en      : in    std_logic;
+    gnt     : in    std_logic_vector(N - 1 downto 0);
+    nxt_gnt : out   std_logic_vector(N - 1 downto 0)
+  );
 end peripheral_arbiter_rr;
 
-architecture rtl of peripheral_arbiter_rr is
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
-  type M_N_N is array (N-1 downto 0) of std_logic_vector(N-1 downto 0);
+-- Mask requests relative to the current grant and hold the grant when disabled.
 
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
+architecture rtl of peripheral_arbiter_rr is
+
+  -- One priority mask for each possible grant.
+
+  type grant_mask_t is array (N - 1 downto 0) of std_logic_vector(N - 1 downto 0);
 
   -- Mask net
-  signal mask : M_N_N;
+  signal mask : grant_mask_t;
 
-  ------------------------------------------------------------------------------
-  -- Functions
-  ------------------------------------------------------------------------------
+  -- Reduce the input vector to a single NOR result.
+
   function reduce_nor (
+    -- Vector to reduce over its declared range.
     reduce_nor_in : std_logic_vector
-    ) return std_logic is
+  ) return std_logic is
+
+    -- Accumulate the reduction over the input range.
     variable reduce_or_out : std_logic := '0';
+
   begin
+
     for i in reduce_nor_in'range loop
+
       reduce_or_out := reduce_or_out or reduce_nor_in(i);
+
     end loop;
+
     return not reduce_or_out;
+
   end reduce_nor;
 
 begin
-  ------------------------------------------------------------------------------
-  -- Module Body
-  ------------------------------------------------------------------------------
-  processing_0 : process (gnt)
-    variable mask_v : M_N_N;
+
+  -- Build a circular priority mask from the previous grant.
+  p_grant_mask : process (gnt)
+
+    -- Priority chains computed separately for each requester.
+    variable mask_v : grant_mask_t;
+
   begin
+
     for i in 0 to N - 1 loop
+
       -- Initialize mask as 0
       mask_v(i) := (others => '0');
+
       if (i > 0) then
         -- For i=N:1 the next right is i-1
-        mask_v(i)(i-1) := not gnt(i-1);
+        mask_v(i)(i - 1) := not gnt(i - 1);
       else
         -- For i=0 the next right is N-1
-        mask_v(i)(N-1) := not gnt(N-1);
+        mask_v(i)(N - 1) := not gnt(N - 1);
       end if;
+
       for j in 2 to N - 1 loop
-        if (i-j >= 0) then
-          mask_v(i)(i-j) := mask_v(i)(i-j+1) and not gnt(i-j);
-        elsif (i-j+1 >= 0) then
-          mask_v(i)(i-j+N) := mask_v(i)(i-j+1) and not gnt(i-j+N);
+
+        if (i - j >= 0) then
+          mask_v(i)(i - j) := mask_v(i)(i - j + 1) and not gnt(i - j);
+        elsif (i - j + 1 >= 0) then
+          mask_v(i)(i - j + N) := mask_v(i)(i - j + 1) and not gnt(i - j + N);
         else
-          mask_v(i)(i-j+N) := mask_v(i)(i-j+N+1) and not gnt(i-j+N);
+          mask_v(i)(i - j + N) := mask_v(i)(i - j + N + 1) and not gnt(i - j + N);
         end if;
+
       end loop;
+
     end loop;
+
     mask <= mask_v;
-  end process;
+
+  end process p_grant_mask;
 
   -- Calculate the nxt_gnt
-  generating_0 : for k in 0 to N - 1 generate
+
+  gen_grant : for k in 0 to N - 1 generate
     nxt_gnt(k) <= (reduce_nor(mask(k) and req) and req(k)) or (reduce_nor(req) and gnt(k)) when en = '1' else gnt(k);
-  end generate;
+  end generate gen_grant;
+
 end rtl;

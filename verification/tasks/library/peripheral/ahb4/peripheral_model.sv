@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for bus transactions.
   input logic hclk
 );
+  // Active-low reset and bus control signals.
   logic        hresetn;
   logic        hsel;
   logic [31:0] haddr;
@@ -55,6 +58,7 @@ interface peripheral_design_if (
   logic        hready;
   logic        hresp;
 
+  // Assert reset and initialize the bus controls before the first transaction.
   task automatic reset_bus;
     hresetn   = 1'b0;
     hsel      = 1'b0;
@@ -71,7 +75,11 @@ interface peripheral_design_if (
     @(negedge hclk);
   endtask
 
-  task automatic bus_write(input logic [31:0] addr, input logic [31:0] data, output bit err);
+  // Drive a write transfer and capture its completion status.
+  task automatic bus_write(input logic [31:0] addr,  // Address of the transfer.
+                           input logic [31:0] data,  // Transfer payload.
+                           output bit err  // Error status returned by the bus.
+                             );
     @(negedge hclk);
     hsel   = 1'b1;
     haddr  = addr;
@@ -89,7 +97,11 @@ interface peripheral_design_if (
     hwrite = 1'b0;
   endtask
 
-  task automatic bus_read(input logic [31:0] addr, output logic [31:0] data, output bit err);
+  // Drive a read transfer and capture its returned data and status.
+  task automatic bus_read(input logic [31:0] addr,  // Address of the transfer.
+                          output logic [31:0] data,  // Transfer payload.
+                          output bit err  // Error status returned by the bus.
+                            );
     @(negedge hclk);
     hsel   = 1'b1;
     haddr  = addr;
@@ -105,11 +117,13 @@ interface peripheral_design_if (
     err  = hresp;
   endtask
 
+  // Run the bus transaction scenario and check the returned results.
   task automatic run;
+    // AHB read data and handshake signals for the bus.
     logic [31:0] rdata;
-    bit err;
-    int poll;
-    bit done;
+    bit          err;
+    int          poll;
+    bit          done;
 
     reset_bus();
 
@@ -124,8 +138,7 @@ interface peripheral_design_if (
     if (err) $fatal(1, "AHB4 DMA mem0 write 3 error");
 
     bus_read(32'h0000_0100, rdata, err);
-    if (err || rdata !== 32'h1111_0001)
-      $fatal(1, "AHB4 DMA mem0 readback mismatch: got %h", rdata);
+    if (err || rdata !== 32'h1111_0001) $fatal(1, "AHB4 DMA mem0 readback mismatch: got %h", rdata);
 
     // 2. Program DMA Entry 0 for L2R transfer (4 words: Tile 0 0x00 -> Tile 1 0x20)
     bus_write(32'h0000_0000, 32'h0000_0000, err);  // LADDR

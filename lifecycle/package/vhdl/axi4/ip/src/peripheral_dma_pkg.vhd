@@ -42,11 +42,13 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
+-- Define descriptor fields, transfer directions and NoC packet layouts.
 package peripheral_dma_pkg is
 
+  -- Header, payload and end-of-packet encodings.
   constant FLIT_TYPE_PAYLOAD : std_logic_vector(1 downto 0) := "00";
   constant FLIT_TYPE_HEADER  : std_logic_vector(1 downto 0) := "01";
   constant FLIT_TYPE_LAST    : std_logic_vector(1 downto 0) := "10";
@@ -60,12 +62,14 @@ package peripheral_dma_pkg is
   constant SELECT_WEST  : std_logic_vector(4 downto 0) := "01000";
   constant SELECT_LOCAL : std_logic_vector(4 downto 0) := "10000";
 
+  -- Routing directions for the network ports.
   constant NORTH : integer := 0;
   constant EAST  : integer := 1;
   constant SOUTH : integer := 2;
   constant WEST  : integer := 3;
   constant LOCAL : integer := 4;
 
+  -- Width of each network flit in bits.
   constant FLIT_WIDTH : integer := 34;
 
   -- Type of flit
@@ -73,9 +77,9 @@ package peripheral_dma_pkg is
   -- type[0] signals that this is the first flit of a packet
   -- type[1] signals that this is the last flit of a packet
 
-  constant FLIT_TYPE_MSB   : integer := FLIT_WIDTH-1;
+  constant FLIT_TYPE_MSB   : integer := FLIT_WIDTH - 1;
   constant FLIT_TYPE_WIDTH : integer := 2;
-  constant FLIT_TYPE_LSB   : integer := FLIT_TYPE_MSB-FLIT_TYPE_WIDTH+1;
+  constant FLIT_TYPE_LSB   : integer := FLIT_TYPE_MSB - FLIT_TYPE_WIDTH + 1;
 
   -- This is the flit content size
   constant FLIT_CONTENT_WIDTH : integer := 32;
@@ -84,15 +88,17 @@ package peripheral_dma_pkg is
 
   -- The following fields are only valid for header flits
   constant FLIT_DEST_WIDTH : integer := 5;
+
   -- destination address field of header flit
-  constant FLIT_DEST_MSB   : integer := FLIT_CONTENT_MSB;
-  constant FLIT_DEST_LSB   : integer := FLIT_DEST_MSB-FLIT_DEST_WIDTH+1;
+  constant FLIT_DEST_MSB : integer := FLIT_CONTENT_MSB;
+  constant FLIT_DEST_LSB : integer := FLIT_DEST_MSB - FLIT_DEST_WIDTH + 1;
 
   -- packet type field  of header flit
-  constant PACKET_CLASS_MSB   : integer := FLIT_DEST_LSB-1;
+  constant PACKET_CLASS_MSB   : integer := FLIT_DEST_LSB - 1;
   constant PACKET_CLASS_WIDTH : integer := 3;
-  constant PACKET_CLASS_LSB   : integer := PACKET_CLASS_MSB-PACKET_CLASS_WIDTH+1;
+  constant PACKET_CLASS_LSB   : integer := PACKET_CLASS_MSB - PACKET_CLASS_WIDTH + 1;
 
+  -- Network traffic class for DMA packets.
   constant PACKET_CLASS_DMA : std_logic_vector(2 downto 0) := "010";
 
   -- source address field  of header flit
@@ -105,29 +111,36 @@ package peripheral_dma_pkg is
   constant PACKET_ID_WIDTH : integer := 4;
   constant PACKET_ID_LSB   : integer := 15;
 
+  -- Packet type field within the header.
   constant PACKET_TYPE_MSB   : integer := 14;
   constant PACKET_TYPE_WIDTH : integer := 2;
   constant PACKET_TYPE_LSB   : integer := 13;
 
+  -- Packet kinds for each direction and message type.
   constant PACKET_TYPE_L2R_REQ  : std_logic_vector(1 downto 0) := "00";
   constant PACKET_TYPE_R2L_REQ  : std_logic_vector(1 downto 0) := "01";
   constant PACKET_TYPE_L2R_RESP : std_logic_vector(1 downto 0) := "10";
   constant PACKET_TYPE_R2L_RESP : std_logic_vector(1 downto 0) := "11";
 
+  -- Last-packet indicators for requests and responses.
   constant PACKET_REQ_LAST  : integer := 12;
   constant PACKET_RESP_LAST : integer := 12;
 
+  -- Bit positions used to carry the transfer size.
   constant SIZE_MSB   : integer := 31;
   constant SIZE_WIDTH : integer := 32;
   constant SIZE_LSB   : integer := 0;
 
+  -- Total width of a packed DMA request.
   constant DMA_REQUEST_WIDTH : integer := 103;
 
+  -- Widths of the five programmable request fields.
   constant DMA_REQFIELD_LADDR_WIDTH : integer := 32;
   constant DMA_REQFIELD_SIZE_WIDTH  : integer := 32;
   constant DMA_REQFIELD_RTILE_WIDTH : integer := 5;
   constant DMA_REQFIELD_RADDR_WIDTH : integer := 32;
 
+  -- Bit positions in the packed transfer descriptor.
   constant DMA_REQFIELD_LADDR_MSB : integer := 102;
   constant DMA_REQFIELD_LADDR_LSB : integer := 70;
   constant DMA_REQFIELD_SIZE_MSB  : integer := 69;
@@ -138,12 +151,15 @@ package peripheral_dma_pkg is
   constant DMA_REQFIELD_RADDR_LSB : integer := 1;
   constant DMA_REQFIELD_DIR       : integer := 0;
 
+  -- Validity encoding for a table entry.
   constant DMA_REQUEST_INVALID : std_logic := '0';
   constant DMA_REQUEST_VALID   : std_logic := '1';
 
+  -- Direction of data movement relative to this tile.
   constant DMA_REQUEST_L2R : std_logic := '0';
   constant DMA_REQUEST_R2L : std_logic := '1';
 
+  -- Write mask indices for independently updated request fields.
   constant DMA_REQMASK_WIDTH : integer := 5;
   constant DMA_REQMASK_LADDR : integer := 0;
   constant DMA_REQMASK_SIZE  : integer := 1;
@@ -151,6 +167,7 @@ package peripheral_dma_pkg is
   constant DMA_REQMASK_RADDR : integer := 3;
   constant DMA_REQMASK_DIR   : integer := 4;
 
+  -- Width of the response size field.
   constant DMA_RESPFIELD_SIZE_WIDTH : integer := 14;
 
 end peripheral_dma_pkg;

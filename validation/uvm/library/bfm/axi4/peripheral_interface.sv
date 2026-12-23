@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for bus transactions.
   input logic aclk
 );
+  // Active-low reset and bus control signals.
   logic        aresetn;
   logic [ 3:0] awid;
   logic [31:0] awaddr;

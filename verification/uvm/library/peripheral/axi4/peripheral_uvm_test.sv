@@ -38,21 +38,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Configure and run the test scenario.
 class peripheral_uvm_test extends uvm_test;
   `uvm_component_utils(peripheral_uvm_test)
 
+  // Verification components and their connections.
   peripheral_uvm_environment env;
 
-  function new(string name = "peripheral_uvm_test", uvm_component parent = null);
+  // Initialize the UVM test instance.
+  function new(input string name = "peripheral_uvm_test",  // UVM instance name.
+               input uvm_component parent = null  // Parent component in the UVM hierarchy.
+                 );
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Construct components and obtain the configuration needed by this component.
+  function void build_phase(
+  // Current UVM phase supplied by the scheduler.
+                            uvm_phase phase);
     super.build_phase(phase);
     env = peripheral_uvm_environment::type_id::create("env", this);
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Run the test scenario through the verification environment.
+  task run_phase(
+  // Current UVM phase supplied by the scheduler.
+                 uvm_phase phase);
+    // Transaction sequence supplied to the sequencer.
     peripheral_uvm_sequence seq;
     phase.raise_objection(this);
     seq = peripheral_uvm_sequence::type_id::create("seq");

@@ -43,30 +43,38 @@ import uvm_pkg::*;
 
 `include "peripheral_model.sv"
 
+// Publish the virtual interface and start the UVM test with a free-running clock.
 module peripheral_uvm_testbench;
+  // Clock for bus transactions.
   bit pclk;
 
-  always #5 pclk = ~pclk;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    pclk = ~pclk;
+  end
 
-  peripheral_design_if vif (pclk);
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (pclk);
 
-  peripheral_design dut (
-    .pclk   (vif.pclk),
-    .presetn(vif.presetn),
-    .paddr  (vif.paddr),
-    .pprot  (vif.pprot),
-    .psel   (vif.psel),
-    .penable(vif.penable),
-    .pwrite (vif.pwrite),
-    .pwdata (vif.pwdata),
-    .pstrb  (vif.pstrb),
-    .pready (vif.pready),
-    .prdata (vif.prdata),
-    .pslverr(vif.pslverr)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_design u_dut (
+    .pclk   (u_bus.pclk),
+    .presetn(u_bus.presetn),
+    .paddr  (u_bus.paddr),
+    .pprot  (u_bus.pprot),
+    .psel   (u_bus.psel),
+    .penable(u_bus.penable),
+    .pwrite (u_bus.pwrite),
+    .pwdata (u_bus.pwdata),
+    .pstrb  (u_bus.pstrb),
+    .pready (u_bus.pready),
+    .prdata (u_bus.prdata),
+    .pslverr(u_bus.pslverr)
   );
 
-  initial begin
-    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", vif);
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
+    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", u_bus);
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_uvm_testbench);
     run_test("peripheral_uvm_test");

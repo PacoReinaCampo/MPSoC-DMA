@@ -42,34 +42,43 @@
 
 import peripheral_ahb4_pkg::*;
 
+// Generate the bus clock and connect the test interface to the design under test.
 module peripheral_testbench;
+  // Clock for bus transactions.
   bit hclk;
 
-  always #5 hclk = ~hclk;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    hclk = ~hclk;
+  end
 
-  peripheral_design_if vif (hclk);
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (hclk);
 
-  peripheral_design dut (
-    .hclk     (vif.hclk),
-    .hresetn  (vif.hresetn),
-    .hsel     (vif.hsel),
-    .haddr    (vif.haddr),
-    .htrans   (vif.htrans),
-    .hwrite   (vif.hwrite),
-    .hsize    (vif.hsize),
-    .hburst   (vif.hburst),
-    .hprot    (vif.hprot),
-    .hmastlock(vif.hmastlock),
-    .hwdata   (vif.hwdata),
-    .hready   (vif.hready),
-    .hreadyout(vif.hreadyout),
-    .hresp    (vif.hresp),
-    .hrdata   (vif.hrdata)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_design u_dut (
+    .hclk     (u_bus.hclk),
+    .hresetn  (u_bus.hresetn),
+    .hsel     (u_bus.hsel),
+    .haddr    (u_bus.haddr),
+    .htrans   (u_bus.htrans),
+    .hwrite   (u_bus.hwrite),
+    .hsize    (u_bus.hsize),
+    .hburst   (u_bus.hburst),
+    .hprot    (u_bus.hprot),
+    .hmastlock(u_bus.hmastlock),
+    .hwdata   (u_bus.hwdata),
+    .hready   (u_bus.hready),
+    .hreadyout(u_bus.hreadyout),
+    .hresp    (u_bus.hresp),
+    .hrdata   (u_bus.hrdata)
   );
 
-  peripheral_test t1 (vif);
+  // Run the scenario through the shared interface.
+  peripheral_test u_test (u_bus);
 
-  initial begin
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
   end

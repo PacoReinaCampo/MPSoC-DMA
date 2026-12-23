@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for the transfer interface.
   input logic clk
 );
+  // Reset control for the transfer interface.
   logic               rst;
   logic [        2:0] a_opcode;
   logic [        2:0] a_param;
@@ -63,6 +66,7 @@ interface peripheral_design_if (
   logic               d_valid;
   logic               d_ready;
 
+  // Assert reset and initialize the bus controls before the first transaction.
   task automatic reset_bus;
     rst       = 1'b1;
     a_opcode  = 3'd0;
@@ -80,10 +84,15 @@ interface peripheral_design_if (
     @(negedge clk);
   endtask
 
-  task automatic bus_write(input logic [31:0] addr, input logic [31:0] data, output bit err);
+  // Drive a write transfer and capture its completion status.
+  task automatic bus_write(input logic [31:0] addr,  // Address of the transfer.
+                           input logic [31:0] data,  // Transfer payload.
+                           output bit err  // Error status returned by the bus.
+                             );
+    // Cycle count while waiting for the bus response.
     int cyc;
     @(negedge clk);
-    a_opcode  = TL_A_PUT_FULL_DATA;
+    a_opcode  = OPCODE_TL_A_PUT_FULL_DATA;
     a_param   = 3'd0;
     a_size    = TL_SIZE_WORD;
     a_source  = {TL_SRCW{1'b0}};
@@ -100,7 +109,7 @@ interface peripheral_design_if (
     end
     @(negedge clk);
     a_valid = 1'b0;
-    err = 1'b0;
+    err     = 1'b0;
     for (cyc = 0; cyc < 32; cyc++) begin
       @(posedge clk);
       #1;
@@ -113,10 +122,15 @@ interface peripheral_design_if (
     d_ready = 1'b0;
   endtask
 
-  task automatic bus_read(input logic [31:0] addr, output logic [31:0] data, output bit err);
+  // Drive a read transfer and capture its returned data and status.
+  task automatic bus_read(input logic [31:0] addr,  // Address of the transfer.
+                          output logic [31:0] data,  // Transfer payload.
+                          output bit err  // Error status returned by the bus.
+                            );
+    // Cycle count while waiting for the bus response.
     int cyc;
     @(negedge clk);
-    a_opcode  = TL_A_GET;
+    a_opcode  = OPCODE_TL_A_GET;
     a_param   = 3'd0;
     a_size    = TL_SIZE_WORD;
     a_source  = {TL_SRCW{1'b0}};
@@ -133,8 +147,8 @@ interface peripheral_design_if (
     end
     @(negedge clk);
     a_valid = 1'b0;
-    data = 32'h0;
-    err  = 1'b0;
+    data    = 32'h0;
+    err     = 1'b0;
     for (cyc = 0; cyc < 32; cyc++) begin
       @(posedge clk);
       #1;
@@ -148,11 +162,13 @@ interface peripheral_design_if (
     d_ready = 1'b0;
   endtask
 
+  // Run the bus transaction scenario and check the returned results.
   task automatic run;
+    // TileLink read data and handshake signals for the bus.
     logic [31:0] rdata;
-    bit err;
-    int poll;
-    bit done;
+    bit          err;
+    int          poll;
+    bit          done;
 
     reset_bus();
 
@@ -167,8 +183,7 @@ interface peripheral_design_if (
     if (err) $fatal(1, "TL DMA mem0 write 3 error");
 
     bus_read(32'h0000_0100, rdata, err);
-    if (err || rdata !== 32'h1111_0001)
-      $fatal(1, "TL DMA mem0 readback mismatch: got %h", rdata);
+    if (err || rdata !== 32'h1111_0001) $fatal(1, "TL DMA mem0 readback mismatch: got %h", rdata);
 
     // 2. Program DMA Entry 0 for L2R transfer (4 words: Tile 0 0x00 -> Tile 1 0x20)
     bus_write(32'h0000_0000, 32'h0000_0000, err);  // LADDR

@@ -41,10 +41,13 @@
 
 import peripheral_dma_pkg::*;
 
+// Execute incoming DMA requests on the local bus and assemble response flits.
 module peripheral_dma_target_apb4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Total bits per flit, including its type.
   parameter FLIT_WIDTH         = 34,
   parameter STATE_WIDTH        = 4,
   parameter STATE_IDLE         = 4'b0000,
@@ -58,19 +61,23 @@ module peripheral_dma_target_apb4 #(
   parameter STATE_R2L_GENADDR  = 4'b1000,
   parameter STATE_R2L_DATA     = 4'b1001,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
   // NOC-Interface
+  // Outgoing NoC flit and ready/valid handshake.
   output reg [FLIT_WIDTH-1:0] noc_out_flit,
   output reg                  noc_out_valid,
   input                       noc_out_ready,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -84,6 +91,7 @@ module peripheral_dma_target_apb4 #(
   output reg [           3:0] apb4_pstrb,
   output     [           2:0] apb4_pprot,
 
+  // APB read data, completion and error signals for the bus.
   input [DATA_WIDTH-1:0] apb4_prdata,
   input                  apb4_pready,
   input                  apb4_pslverr
@@ -94,65 +102,72 @@ module peripheral_dma_target_apb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Buffer between NoC input and APB4 FSM
-  wire    [              FLIT_WIDTH-1:0] buf_flit;
-  wire                                   buf_valid;
-  reg                                    buf_ready;
+  wire [FLIT_WIDTH-1:0] buf_flit;
+  wire                  buf_valid;
+  // Backpressure from the consumer of the buffered packet.
+  reg                   buf_ready;
 
   // FSM state
-  reg     [             STATE_WIDTH-1:0] state;
-  reg     [             STATE_WIDTH-1:0] nxt_state;
+  reg [STATE_WIDTH-1:0] state;
+  reg [STATE_WIDTH-1:0] nxt_state;
 
   // FSM hidden states
-  reg                                    apb4_waiting;
-  reg                                    nxt_apb4_waiting;
-  reg                                    apb4_access_phase;
-  reg                                    nxt_apb4_access_phase;
+  reg apb4_waiting;
+  reg nxt_apb4_waiting;
+  reg apb4_access_phase;
+  reg nxt_apb4_access_phase;
 
   // Store request parameters: address, last packet and source
-  reg     [              ADDR_WIDTH-1:0] src_address;
-  reg     [              ADDR_WIDTH-1:0] nxt_src_address;
-  reg     [              ADDR_WIDTH-1:0] address;
-  reg     [              ADDR_WIDTH-1:0] nxt_address;
-  reg                                    end_of_request;
-  reg                                    nxt_end_of_request;
-  reg     [         SOURCE_WIDTH   -1:0] src_tile;
-  reg     [         SOURCE_WIDTH   -1:0] nxt_src_tile;
-  reg     [         PACKET_ID_WIDTH-1:0] packet_id;
-  reg     [         PACKET_ID_WIDTH-1:0] nxt_packet_id;
+  reg [     ADDR_WIDTH-1:0] src_address;
+  reg [     ADDR_WIDTH-1:0] nxt_src_address;
+  reg [     ADDR_WIDTH-1:0] address;
+  reg [     ADDR_WIDTH-1:0] nxt_address;
+  reg                       end_of_request;
+  reg                       nxt_end_of_request;
+  reg [SOURCE_WIDTH   -1:0] src_tile;
+  reg [SOURCE_WIDTH   -1:0] nxt_src_tile;
+  reg [PACKET_ID_WIDTH-1:0] packet_id;
+  reg [PACKET_ID_WIDTH-1:0] nxt_packet_id;
 
   // Counter for flits/words in request
-  reg     [              SIZE_WIDTH-1:0] noc_resp_wcounter;
-  reg     [              SIZE_WIDTH-1:0] nxt_noc_resp_wcounter;
+  reg [SIZE_WIDTH-1:0] noc_resp_wcounter;
+  reg [SIZE_WIDTH-1:0] nxt_noc_resp_wcounter;
 
   // Current packet flit/word counter
-  reg     [                         4:0] noc_resp_packet_wcount;
-  reg     [                         4:0] nxt_noc_resp_packet_wcount;
+  reg [4:0] noc_resp_packet_wcount;
+  reg [4:0] nxt_noc_resp_packet_wcount;
 
   // Current packet total number of flits/words
-  reg     [                         4:0] noc_resp_packet_wsize;
-  reg     [                         4:0] nxt_noc_resp_packet_wsize;
+  reg [4:0] noc_resp_packet_wsize;
+  reg [4:0] nxt_noc_resp_packet_wsize;
 
-  reg     [DMA_REQFIELD_SIZE_WIDTH -3:0] resp_wsize;
-  reg     [DMA_REQFIELD_SIZE_WIDTH -3:0] nxt_resp_wsize;
-  reg     [DMA_RESPFIELD_SIZE_WIDTH-3:0] apb4_resp_count;
-  reg     [DMA_RESPFIELD_SIZE_WIDTH-3:0] nxt_apb4_resp_count;
+  // Response size and transfer counter state.
+  reg [DMA_REQFIELD_SIZE_WIDTH -3:0] resp_wsize;
+  reg [DMA_REQFIELD_SIZE_WIDTH -3:0] nxt_resp_wsize;
+  reg [DMA_RESPFIELD_SIZE_WIDTH-3:0] apb4_resp_count;
+  reg [DMA_RESPFIELD_SIZE_WIDTH-3:0] nxt_apb4_resp_count;
 
   // FIFO-Stuff
-  wire                                   data_fifo_valid;
-  reg     [              DATA_WIDTH-1:0] data_fifo       [0:2];  // data storage
-  reg                                    data_fifo_pop;          // NoC pops
-  reg                                    data_fifo_push;         // APB4 pushes
+  // Word buffer state for the bus and packet paths.
+  wire                  data_fifo_valid;
+  reg  [DATA_WIDTH-1:0] data_fifo                      [0:2];  // data storage
+  reg                   data_fifo_pop;  // NoC pops
+  reg                   data_fifo_push;  // APB4 pushes
 
-  wire    [              DATA_WIDTH-1:0] data_fifo_out;          // Current first element
-  wire    [              DATA_WIDTH-1:0] data_fifo_in;           // Push element
-  reg     [                         3:0] data_fifo_pos;
+  wire [DATA_WIDTH-1:0] data_fifo_out;  // Current first element
+  wire [DATA_WIDTH-1:0] data_fifo_in;  // Push element
+  // Word buffer state for the bus and packet paths.
+  reg  [           3:0] data_fifo_pos;
 
-  wire                                   data_fifo_empty;
-  wire                                   data_fifo_ready;
+  // Word buffer state for the bus and packet paths.
+  wire data_fifo_empty;
+  wire data_fifo_ready;
 
-  wire                                   buf_last_flit;
+  // End-of-packet indication for the current buffered flit.
+  wire buf_last_flit;
 
-  integer                                i;
+  // Loop indices for the local data path.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -161,7 +176,7 @@ module peripheral_dma_target_apb4 #(
   // Input buffer that stores flits until we have one complete packet
   peripheral_dma_packet_buffer #(
     .FIFO_DEPTH(NOC_PACKET_SIZE)
-  ) dma_packet_buffer (
+  ) u_dma_packet_buffer (
     .clk(clk),
     .rst(rst),
 
@@ -179,7 +194,8 @@ module peripheral_dma_target_apb4 #(
   );
 
   // Is this the last flit of a packet?
-  assign buf_last_flit   = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
+  assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) |
+    (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
 
   // Connect the fifo signals
   assign data_fifo_valid = ~data_fifo_empty;
@@ -189,7 +205,7 @@ module peripheral_dma_target_apb4 #(
   assign data_fifo_out   = data_fifo[0];
 
   // FIFO position pointer logic
-  always @(posedge clk) begin
+  always @(posedge clk) begin : p_update_fifo_position
     if (rst) begin
       data_fifo_pos <= 4'b0001;
     end else begin
@@ -204,7 +220,7 @@ module peripheral_dma_target_apb4 #(
   end
 
   // FIFO data shifting logic
-  always @(posedge clk) begin : data_fifo_shift
+  always @(posedge clk) begin : p_data_fifo_shift
     for (i = 0; i < 3; i = i + 1) begin
       if (data_fifo_pop) begin
         if (data_fifo_push & data_fifo_pos[i+1]) begin
@@ -228,7 +244,7 @@ module peripheral_dma_target_apb4 #(
   assign apb4_paddr  = address;
 
   // Next state, counting, control signals
-  always @(*) begin
+  always @(*) begin : p_decode_transfer
     // Default values are old values
     nxt_address                = address;
     nxt_resp_wsize             = resp_wsize;
@@ -387,7 +403,7 @@ module peripheral_dma_target_apb4 #(
       end
       STATE_R2L_DATA: begin
         // NOC-handling: hold last flit until any in-flight APB4 access completes
-        noc_out_valid                                   = data_fifo_valid & ~((noc_resp_packet_wcount == noc_resp_packet_wsize) & apb4_access_phase);
+        noc_out_valid = data_fifo_valid & ~((noc_resp_packet_wcount == noc_resp_packet_wsize) & apb4_access_phase);
         noc_out_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB] = data_fifo_out;
         if (noc_resp_packet_wcount == noc_resp_packet_wsize) begin
           noc_out_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] = FLIT_TYPE_LAST;
@@ -438,7 +454,8 @@ module peripheral_dma_target_apb4 #(
           end
         end else begin
           // Setup phase
-          if (((noc_resp_packet_wcount == noc_resp_packet_wsize) & noc_out_valid & noc_out_ready) | (apb4_resp_count > resp_wsize)) begin
+          if (((noc_resp_packet_wcount == noc_resp_packet_wsize) & noc_out_valid & noc_out_ready) |
+              (apb4_resp_count > resp_wsize)) begin
             apb4_psel    = 1'b0;
             apb4_penable = 1'b0;
           end else begin
@@ -454,7 +471,8 @@ module peripheral_dma_target_apb4 #(
     endcase
   end
 
-  always @(posedge clk) begin
+  // Capture the transfer state and progress counters on the clock edge.
+  always @(posedge clk) begin : p_register_transfer
     if (rst) begin
       state                  <= STATE_IDLE;
       address                <= 32'h0;

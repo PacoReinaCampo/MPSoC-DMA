@@ -38,31 +38,39 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Pass observed transactions to the checking path.
 class peripheral_monitor;
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
+  // Initialize the monitor instance.
+  function new(mailbox#(peripheral_transaction) monitor_to_scoreboard,  // Samples delivered for checking.
+               virtual peripheral_design_if vif  // Virtual interface to the design under test.
+                 );
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    this.vif = vif;
+    this.vif                   = vif;
   endfunction
 
+  // Forward completed transactions for checking.
   task run();
+    // Observed sample used for comparison.
     peripheral_transaction obs;
     forever begin
       @(posedge vif.clk);
       if (vif.rst_n && vif.a_valid && vif.a_ready) begin
+        // Captured bus address and transfer information.
         logic [31:0] cap_addr;
         logic        cap_write;
         logic [ 3:0] cap_mask;
         logic [31:0] cap_data;
         cap_addr  = vif.a_address;
-        cap_write = (vif.a_opcode != TL_A_GET);
+        cap_write = (vif.a_opcode != OPCODE_TL_A_GET);
         cap_mask  = vif.a_mask;
         cap_data  = vif.a_data;
         @(posedge vif.clk);
         while (!(vif.d_valid && vif.d_ready)) @(posedge vif.clk);
-        obs = new();
+        obs          = new();
         obs.addr     = cap_addr;
         obs.is_write = cap_write;
         obs.strb     = cap_mask;

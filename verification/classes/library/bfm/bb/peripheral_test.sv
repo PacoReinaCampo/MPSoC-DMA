@@ -38,18 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Start the verification scenario with the supplied bus interface.
 module peripheral_test (
+  // Virtual interface used to access the test signals.
   peripheral_design_if vif
 );
+  // Verification components and their connections.
   peripheral_environment environment;
 
-  initial begin
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
     environment = new(vif);
     apply_reset();
     environment.agent.generator.count = 8;
     environment.run();
   end
 
+  // Drive the interface through its reset sequence before applying stimulus.
   task apply_reset();
     vif.puc_rst  = 1'b1;
     vif.per_addr = '0;
@@ -57,7 +62,7 @@ module peripheral_test (
     vif.per_en   = 1'b0;
     vif.per_we   = 2'b00;
     repeat (3) @(negedge vif.mclk);
-    vif.puc_rst  = 1'b0;
+    vif.puc_rst = 1'b0;
     @(negedge vif.mclk);
   endtask
 endmodule

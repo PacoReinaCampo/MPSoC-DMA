@@ -38,10 +38,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-program peripheral_test (peripheral_design_if vif);
+// Start the verification scenario with the supplied bus interface.
+program peripheral_test (
+  peripheral_design_if vif
+);
+  // Verification components and their connections.
   peripheral_environment env;
 
-  initial begin
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
     env = new(vif);
     env.run();
     $finish;

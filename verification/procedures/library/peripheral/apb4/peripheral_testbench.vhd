@@ -39,94 +39,153 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
-use work.peripheral_apb4_pkg.all;
-use work.peripheral_types_design_pkg.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+  use work.peripheral_apb4_pkg.all;
+  use work.peripheral_types_design_pkg.all;
+  use work.peripheral_types_model_pkg.all;
+
+-- Check a DMA transfer through the APB4 register interface.
 
 entity peripheral_types_testbench is
 end entity peripheral_types_testbench;
 
+-- Program the DMA and verify the destination memory through bus reads.
+
 architecture test of peripheral_types_testbench is
-  signal pclk    : std_logic := '0';
-  signal presetn : std_logic := '0';
-  signal psel    : std_logic := '0';
-  signal penable : std_logic := '0';
+
+  -- Timing and control for the APB4 test.
+  signal pclk    : std_logic                     := '0';
+  signal presetn : std_logic                     := '0';
+  signal psel    : std_logic                     := '0';
+  signal penable : std_logic                     := '0';
   signal paddr   : std_logic_vector(31 downto 0) := (others => '0');
-  signal pwrite  : std_logic := '0';
+  signal pwrite  : std_logic                     := '0';
   signal pwdata  : std_logic_vector(31 downto 0) := (others => '0');
   signal pstrb   : std_logic_vector(3 downto 0)  := x"F";
   signal pprot   : std_logic_vector(2 downto 0)  := "000";
   signal prdata  : std_logic_vector(31 downto 0);
-  signal pready, pslverr : std_logic;
+  signal pready  : std_logic;
+  signal pslverr : std_logic;
+
 begin
+
   pclk <= not pclk after 5 ns;
 
-  dut : entity work.peripheral_types_design
+  -- Connect the APB4 signals to the design under test.
+  u_dut : entity work.peripheral_types_design
     port map (
-      pclk => pclk, presetn => presetn, psel => psel, penable => penable, paddr => paddr,
-      pwrite => pwrite, pwdata => pwdata, pstrb => pstrb, pprot => pprot,
-      prdata => prdata, pready => pready, pslverr => pslverr
+      pclk    => pclk,
+      presetn => presetn,
+      psel    => psel,
+      penable => penable,
+      paddr   => paddr,
+      pwrite  => pwrite,
+      pwdata  => pwdata,
+      pstrb   => pstrb,
+      pprot   => pprot,
+      prdata  => prdata,
+      pready  => pready,
+      pslverr => pslverr
     );
 
-  stimulus : process
+  -- Reset the bus and exercise transfers with checked responses.
+  p_stimulus : process
+
+    -- Local data for the APB4 transfer checks.
     variable rdata : std_logic_vector(31 downto 0);
     variable done  : boolean := false;
+    -- Hold the interface in reset before starting bus traffic.
+
     procedure reset_bus is
     begin
+
       presetn <= '0'; psel <= '0'; penable <= '0'; pwrite <= '0';
       wait until falling_edge(pclk);
       wait until falling_edge(pclk);
       wait until falling_edge(pclk);
       presetn <= '1';
       wait until falling_edge(pclk);
+
     end procedure;
 
-    procedure bus_write(constant addr : in std_logic_vector(31 downto 0); constant data : in std_logic_vector(31 downto 0)) is
+    -- Issue an APB4 write and wait for completion.
+
+    procedure bus_write (
+      -- Inputs for this APB4 transaction.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      constant DATA : in std_logic_vector(31 downto 0)
+    ) is
     begin
+
       wait until falling_edge(pclk);
-      psel <= '1'; penable <= '0'; paddr <= addr; pwrite <= '1'; pwdata <= data; pstrb <= x"F";
+      psel    <= '1'; penable <= '0'; paddr <= ADDR; pwrite <= '1'; pwdata <= DATA; pstrb <= x"F";
       wait until rising_edge(pclk);
       wait until falling_edge(pclk);
       penable <= '1';
+
       for cyc in 0 to 31 loop
+
         wait until rising_edge(pclk);
         wait for 1 ns;
         exit when pready = '1';
+
       end loop;
-      assert pready = '1' and pslverr = '0' report "APB4 write error" severity failure;
+
+      -- Check the write response on APB4.
+      a_apb4_write : assert pready = '1' and pslverr = '0' report "APB4 write error" severity failure;
       wait until falling_edge(pclk);
       psel <= '0'; penable <= '0'; pwrite <= '0';
+
     end procedure;
 
-    procedure bus_read(constant addr : in std_logic_vector(31 downto 0); variable data : out std_logic_vector(31 downto 0)) is
+    -- Issue an APB4 read and sample the response at completion.
+
+    procedure bus_read (
+      -- Inputs for this APB4 transaction.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      -- Return the sampled bus data to the caller.
+      variable data : out std_logic_vector(31 downto 0)
+    ) is
     begin
+
       wait until falling_edge(pclk);
-      psel <= '1'; penable <= '0'; paddr <= addr; pwrite <= '0'; pwdata <= (others => '0'); pstrb <= x"0";
+      psel    <= '1'; penable <= '0'; paddr <= ADDR; pwrite <= '0'; pwdata <= (others => '0'); pstrb <= x"0";
       wait until rising_edge(pclk);
       wait until falling_edge(pclk);
       penable <= '1';
+
       for cyc in 0 to 31 loop
+
         wait until rising_edge(pclk);
         wait for 1 ns;
         exit when pready = '1';
+
       end loop;
-      assert pready = '1' and pslverr = '0' report "APB4 read error" severity failure;
+
+      -- Check the read response on APB4.
+      a_apb4_read : assert pready = '1' and pslverr = '0' report "APB4 read error" severity failure;
       data := prdata;
       wait until falling_edge(pclk);
       psel <= '0'; penable <= '0';
+
     end procedure;
+
   begin
+
     reset_bus;
 
     -- 1. Initialize Tile 0 local RAM
     for idx in 0 to 3 loop
+
       bus_write(std_logic_vector(to_unsigned(16#100# + idx * 4, 32)), DMA_TEST_WORDS(idx));
+
     end loop;
+
     bus_read(x"00000100", rdata);
-    assert rdata = DMA_TEST_WORDS(0) report "APB4 DMA mem0 readback mismatch" severity failure;
+    -- Verify the source data by reading it back.
+    a_apb4_dma_mem0_readback : assert rdata = DMA_TEST_WORDS(0) report "APB4 DMA mem0 readback mismatch" severity failure;
 
     -- 2. Program DMA Entry 0 for L2R transfer
     bus_write(x"00000000", DMA_DEFAULT_CFG.laddr);
@@ -138,24 +197,35 @@ begin
 
     -- 3. Poll DMA done
     done := false;
+
     for poll in 0 to 255 loop
+
       bus_read(x"00000014", rdata);
+
       if rdata(0) = '1' then
         done := true;
         exit;
       end if;
+
     end loop;
-    assert done report "APB4 DMA transfer timeout" severity failure;
+
+    -- Bound the wait for DMA completion.
+    a_apb4_dma_transfer_timeout : assert done report "APB4 DMA transfer timeout" severity failure;
 
     -- 4. Verify Tile 1 local RAM
     for idx in 0 to 3 loop
+
       bus_read(std_logic_vector(to_unsigned(16#220# + idx * 4, 32)), rdata);
-      assert rdata = DMA_TEST_WORDS(idx)
+      -- Check the destination word after the transfer.
+      a_apb4_dma_mem1 : assert rdata = DMA_TEST_WORDS(idx)
         report "APB4 DMA mem1[" & integer'image(idx) & "] mismatch" severity failure;
+
     end loop;
 
     report "APB4 DMA procedures verification PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

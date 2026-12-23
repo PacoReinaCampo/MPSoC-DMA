@@ -41,38 +41,48 @@
 import peripheral_wb_pkg::*;
 
 // Wishbone B4 Slave Template
+// Model the response and memory behavior of a bus target for transaction tests.
 module peripheral_design #(
+  // Number of words in the test memory.
   parameter MEM_DEPTH = 64
 ) (
-  input  logic                     wb_clk_i,
-  input  logic                     wb_rst_i,
+  // Clock and reset for synchronous transfers.
+  input logic wb_clk_i,
+  input logic wb_rst_i,
 
-  input  logic [WB_ADDR_WIDTH-1:0] wb_adr_i,
-  input  logic [WB_DATA_WIDTH-1:0] wb_dat_i,
-  input  logic [ WB_SEL_WIDTH-1:0] wb_sel_i,
-  input  logic                     wb_we_i,
-  input  logic                     wb_cyc_i,
-  input  logic                     wb_stb_i,
-  input  logic [              2:0] wb_cti_i,
-  input  logic [              1:0] wb_bte_i,
+  // Wishbone address, data and transfer controls for the bus.
+  input logic [WB_ADDR_WIDTH-1:0] wb_adr_i,
+  input logic [WB_DATA_WIDTH-1:0] wb_dat_i,
+  input logic [ WB_SEL_WIDTH-1:0] wb_sel_i,
+  input logic                     wb_we_i,
+  input logic                     wb_cyc_i,
+  input logic                     wb_stb_i,
+  input logic [              2:0] wb_cti_i,
+  input logic [              1:0] wb_bte_i,
 
+  // Wishbone return data and completion signals for the bus.
   output logic [WB_DATA_WIDTH-1:0] wb_dat_o,
   output logic                     wb_ack_o,
   output logic                     wb_err_o,
   output logic                     wb_rty_o
 );
 
-  logic [WB_DATA_WIDTH-1:0] memory [0:MEM_DEPTH-1];
+  // Storage used to service read and write requests.
+  logic [WB_DATA_WIDTH-1:0] memory[0:MEM_DEPTH-1];
 
+  // Word index and access qualification for the test memory.
   wire [5:0] word_idx = wb_adr_i[7:2];
   wire       addr_oob = (wb_adr_i[WB_ADDR_WIDTH-1:8] != '0);
   wire       req_fire = wb_cyc_i && wb_stb_i && !wb_ack_o && !wb_err_o;
 
   assign wb_rty_o = 1'b0;
 
-  integer i, b;
+  // Loop indices for the local data path.
+  integer i;
+  integer b;
 
-  always @(posedge wb_clk_i) begin
+  // Sample bus requests and update the target response on the rising edge.
+  always @(posedge wb_clk_i) begin : p_respond_to_bus
     if (wb_rst_i) begin
       for (i = 0; i < MEM_DEPTH; i = i + 1) begin
         memory[i] <= '0;
@@ -93,7 +103,7 @@ module peripheral_design #(
           if (wb_we_i) begin
             for (b = 0; b < WB_SEL_WIDTH; b = b + 1) begin
               if (wb_sel_i[b]) begin
-                memory[word_idx][8*b +: 8] <= wb_dat_i[8*b +: 8];
+                memory[word_idx][8*b+:8] <= wb_dat_i[8*b+:8];
               end
             end
           end else begin

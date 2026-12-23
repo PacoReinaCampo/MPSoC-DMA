@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for the transfer interface.
   input logic mclk
 );
+  // Peripheral reset, register address and byte transfer signals.
   logic                     puc_rst;
   logic [BB_ADDR_WIDTH-1:0] per_addr;
   logic [BB_DATA_WIDTH-1:0] per_din;

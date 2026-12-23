@@ -38,6 +38,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the bus pins for the master model. This shell contains no transfer logic.
 module peripheral_bfm_master_apb4 (
 
   // Global Signals
@@ -53,7 +54,7 @@ module peripheral_bfm_master_apb4 (
   output reg  [ 1:0] awlock,   // Lock Type
   output reg  [ 3:0] awcache,  // Cache Type
   output reg  [ 2:0] awprot,   // Protection Type
-  output reg         awvalid,  // Write Address Valid   
+  output reg         awvalid,  // Write Address Valid.
   input  wire        awready,  // Write Address Ready
 
   // Write Data Channel
@@ -61,13 +62,13 @@ module peripheral_bfm_master_apb4 (
   output reg  [31:0] wrdata,  // Write Data
   output reg  [ 3:0] wstrb,   // Write Strobes
   output reg         wlast,   // Write Last
-  output reg         wvalid,  // Write Valid   
+  output reg         wvalid,  // Write Valid.
   input  wire        wready,  // Write Ready
 
   // Write Response CHannel
   output reg  [3:0] bid,     // Response ID
   output reg  [1:0] bresp,   // Write Response
-  output reg        bvalid,  // Write Response Valid   
+  output reg        bvalid,  // Write Response Valid.
   input  wire       bready,  // Response Ready
 
   // Read Address Channel
@@ -78,7 +79,7 @@ module peripheral_bfm_master_apb4 (
   output reg  [ 1:0] arlock,   // Lock Type
   output reg  [ 3:0] arcache,  // Cache Type
   output reg  [ 2:0] arprot,   // Protection Type
-  output reg         arvalid,  // Read Address Valid   
+  output reg         arvalid,  // Read Address Valid.
   input  wire        arready,  // Read Address Ready
   input  wire [ 3:0] rid,      // Read ID
   input  wire [31:0] rdata,    // Read Data

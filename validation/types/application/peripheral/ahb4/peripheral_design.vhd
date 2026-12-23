@@ -39,77 +39,103 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_ahb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_ahb4_pkg.all;
 
+-- Declare the AHB4 interface used to bind the design under test.
 package peripheral_types_design_pkg is
+
   component peripheral_types_design is
     port (
-    hclk      : in  std_logic;
-    hresetn   : in  std_logic;
-    hsel      : in  std_logic;
-    haddr     : in  std_logic_vector(31 downto 0);
-    hwdata    : in  std_logic_vector(31 downto 0);
-    hwrite    : in  std_logic;
-    hsize     : in  std_logic_vector(2 downto 0);
-    hburst    : in  std_logic_vector(2 downto 0);
-    hprot     : in  std_logic_vector(3 downto 0);
-    htrans    : in  std_logic_vector(1 downto 0);
-    hmastlock : in  std_logic;
-    hrdata    : out std_logic_vector(31 downto 0);
-    hready    : out std_logic;
-    hresp     : out std_logic
+      -- Clock, reset and AHB4 interface signals.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      hsel      : in    std_logic;
+      haddr     : in    std_logic_vector(31 downto 0);
+      hwdata    : in    std_logic_vector(31 downto 0);
+      hwrite    : in    std_logic;
+      hsize     : in    std_logic_vector(2 downto 0);
+      hburst    : in    std_logic_vector(2 downto 0);
+      hprot     : in    std_logic_vector(3 downto 0);
+      htrans    : in    std_logic_vector(1 downto 0);
+      hmastlock : in    std_logic;
+      hrdata    : out   std_logic_vector(31 downto 0);
+      hready    : out   std_logic;
+      hresp     : out   std_logic
     );
   end component peripheral_types_design;
+
 end package peripheral_types_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use work.peripheral_ahb4_pkg.all;
+  use ieee.std_logic_1164.all;
+  use work.peripheral_ahb4_pkg.all;
+
+-- Present the AHB4 interface to the DMA testbench.
 
 entity peripheral_types_design is
   port (
-    hclk      : in  std_logic;
-    hresetn   : in  std_logic;
-    hsel      : in  std_logic;
-    haddr     : in  std_logic_vector(31 downto 0);
-    hwdata    : in  std_logic_vector(31 downto 0);
-    hwrite    : in  std_logic;
-    hsize     : in  std_logic_vector(2 downto 0);
-    hburst    : in  std_logic_vector(2 downto 0);
-    hprot     : in  std_logic_vector(3 downto 0);
-    htrans    : in  std_logic_vector(1 downto 0);
-    hmastlock : in  std_logic;
-    hrdata    : out std_logic_vector(31 downto 0);
-    hready    : out std_logic;
-    hresp     : out std_logic
+    -- Clock, reset and AHB4 interface signals.
+    hclk      : in    std_logic;
+    hresetn   : in    std_logic;
+    hsel      : in    std_logic;
+    haddr     : in    std_logic_vector(31 downto 0);
+    hwdata    : in    std_logic_vector(31 downto 0);
+    hwrite    : in    std_logic;
+    hsize     : in    std_logic_vector(2 downto 0);
+    hburst    : in    std_logic_vector(2 downto 0);
+    hprot     : in    std_logic_vector(3 downto 0);
+    htrans    : in    std_logic_vector(1 downto 0);
+    hmastlock : in    std_logic;
+    hrdata    : out   std_logic_vector(31 downto 0);
+    hready    : out   std_logic;
+    hresp     : out   std_logic
   );
 end entity peripheral_types_design;
 
+-- Forward bus transactions to the two-tile DMA fixture.
+
 architecture rtl of peripheral_types_design is
+
   component peripheral_dma_dut is
     port (
-    hclk      : in  std_logic;
-    hresetn   : in  std_logic;
-    hsel      : in  std_logic;
-    haddr     : in  std_logic_vector(31 downto 0);
-    hwdata    : in  std_logic_vector(31 downto 0);
-    hwrite    : in  std_logic;
-    hsize     : in  std_logic_vector(2 downto 0);
-    hburst    : in  std_logic_vector(2 downto 0);
-    hprot     : in  std_logic_vector(3 downto 0);
-    htrans    : in  std_logic_vector(1 downto 0);
-    hmastlock : in  std_logic;
-    hrdata    : out std_logic_vector(31 downto 0);
-    hready    : out std_logic;
-    hresp     : out std_logic
+      -- Clock, reset and AHB4 interface signals.
+      hclk      : in    std_logic;
+      hresetn   : in    std_logic;
+      hsel      : in    std_logic;
+      haddr     : in    std_logic_vector(31 downto 0);
+      hwdata    : in    std_logic_vector(31 downto 0);
+      hwrite    : in    std_logic;
+      hsize     : in    std_logic_vector(2 downto 0);
+      hburst    : in    std_logic_vector(2 downto 0);
+      hprot     : in    std_logic_vector(3 downto 0);
+      htrans    : in    std_logic_vector(1 downto 0);
+      hmastlock : in    std_logic;
+      hrdata    : out   std_logic_vector(31 downto 0);
+      hready    : out   std_logic;
+      hresp     : out   std_logic
     );
   end component peripheral_dma_dut;
+
 begin
-  dut : peripheral_dma_dut
+
+  -- Connect the AHB4 signals to the design under test.
+  u_dut : peripheral_dma_dut
     port map (
-      hclk => hclk, hresetn => hresetn, hsel => hsel, haddr => haddr, hwdata => hwdata,
-      hwrite => hwrite, hsize => hsize, hburst => hburst, hprot => hprot, htrans => htrans,
-      hmastlock => hmastlock, hrdata => hrdata, hready => hready, hresp => hresp
+      hclk      => hclk,
+      hresetn   => hresetn,
+      hsel      => hsel,
+      haddr     => haddr,
+      hwdata    => hwdata,
+      hwrite    => hwrite,
+      hsize     => hsize,
+      hburst    => hburst,
+      hprot     => hprot,
+      htrans    => htrans,
+      hmastlock => hmastlock,
+      hrdata    => hrdata,
+      hready    => hready,
+      hresp     => hresp
     );
+
 end architecture rtl;

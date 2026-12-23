@@ -38,9 +38,11 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Define constants and encodings shared by AXI bus components.
 package peripheral_axi4_pkg;
 
-  localparam AXI_ID_WIDTH   = 10;
+  // Interface widths and sizing parameters.
+  localparam AXI_ID_WIDTH = 10;
   localparam AXI_ADDR_WIDTH = 64;
   localparam AXI_DATA_WIDTH = 64;
   localparam AXI_STRB_WIDTH = 8;
@@ -84,7 +86,7 @@ package peripheral_axi4_pkg;
   localparam AXI_LOCK_NORMAL = 2'b00;
   localparam AXI_LOCK_EXCLUSIVE = 2'b01;
   localparam AXI_LOCK_LOCKED = 2'b10;
-  localparam AXI_LOCK__RESERVED = 2'b11;
+  localparam AXI_LOCK_RESERVED = 2'b11;
 
   // Protection Type
   localparam AXI_PROTECTION_NORMAL = 3'b000;

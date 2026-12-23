@@ -40,7 +40,9 @@
 
 import peripheral_axi4_pkg::*;
 
+// Expose the two-tile DMA test wrapper on the configuration bus.
 module peripheral_design (
+  // Bus clock and active-low reset.
   input  logic        aclk,
   input  logic        aresetn,
   input  logic [31:0] awaddr,
@@ -63,9 +65,28 @@ module peripheral_design (
   output logic        rvalid,
   input  logic        rready
 );
-  peripheral_dma_dut dut (
-    .aclk(aclk), .aresetn(aresetn), .awaddr(awaddr), .awprot(awprot), .awvalid(awvalid), .awready(awready),
-    .wdata(wdata), .wstrb(wstrb), .wvalid(wvalid), .wready(wready), .bresp(bresp), .bvalid(bvalid), .bready(bready),
-    .araddr(araddr), .arprot(arprot), .arvalid(arvalid), .arready(arready), .rdata(rdata), .rresp(rresp), .rvalid(rvalid), .rready(rready)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_dma_dut u_dut (
+    .aclk   (aclk),
+    .aresetn(aresetn),
+    .awaddr (awaddr),
+    .awprot (awprot),
+    .awvalid(awvalid),
+    .awready(awready),
+    .wdata  (wdata),
+    .wstrb  (wstrb),
+    .wvalid (wvalid),
+    .wready (wready),
+    .bresp  (bresp),
+    .bvalid (bvalid),
+    .bready (bready),
+    .araddr (araddr),
+    .arprot (arprot),
+    .arvalid(arvalid),
+    .arready(arready),
+    .rdata  (rdata),
+    .rresp  (rresp),
+    .rvalid (rvalid),
+    .rready (rready)
   );
 endmodule

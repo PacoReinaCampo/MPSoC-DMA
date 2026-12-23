@@ -38,13 +38,20 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Carry stimulus and response fields between the verification components.
 class peripheral_transaction;
-  typedef enum bit [1:0] { OP_WRITE = 2'd0, OP_READ = 2'd1, OP_POLL = 2'd2 } op_e;
-  op_e         op;
-  bit [31:0]   addr;
-  bit [31:0]   wdata;
-  bit [31:0]   rdata;
-  bit [31:0]   expected;
-  bit          check_data;
-  bit          err;
+  // Transaction opcodes for writes, reads and completion polling.
+  typedef enum bit [1:0] {
+    OPCODE_WRITE = 2'd0,
+    OPCODE_READ  = 2'd1,
+    OPCODE_POLL  = 2'd2
+  } operation_t;
+  // Operation, transaction payload and checking information.
+  operation_t        op;
+  bit         [31:0] addr;
+  bit         [31:0] wdata;
+  bit         [31:0] rdata;
+  bit         [31:0] expected;
+  bit                check_data;
+  bit                err;
 endclass

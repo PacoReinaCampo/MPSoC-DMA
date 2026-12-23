@@ -38,23 +38,34 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the transaction agent to its scoreboard.
 class peripheral_uvm_environment extends uvm_env;
   `uvm_component_utils(peripheral_uvm_environment)
 
+  // Verification components and their connections.
   peripheral_uvm_agent      agent;
   peripheral_uvm_scoreboard scoreboard;
 
-  function new(string name = "peripheral_uvm_environment", uvm_component parent = null);
+  // Initialize the UVM environment instance.
+  function new(input string name = "peripheral_uvm_environment",  // UVM instance name.
+               input uvm_component parent = null  // Parent component in the UVM hierarchy.
+                 );
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Construct components and obtain the configuration needed by this component.
+  function void build_phase(
+  // Current UVM phase supplied by the scheduler.
+                            uvm_phase phase);
     super.build_phase(phase);
     agent      = peripheral_uvm_agent::type_id::create("agent", this);
     scoreboard = peripheral_uvm_scoreboard::type_id::create("scoreboard", this);
   endfunction
 
-  function void connect_phase(uvm_phase phase);
+  // Connect the verification components before transactions start.
+  function void connect_phase(
+  // Current UVM phase supplied by the scheduler.
+                              uvm_phase phase);
     super.connect_phase(phase);
     agent.monitor.ap.connect(scoreboard.imp);
   endfunction

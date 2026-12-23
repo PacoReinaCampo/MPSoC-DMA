@@ -38,23 +38,29 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Check completed transactions against expected results.
 class peripheral_scoreboard;
+  // Mailbox connections between transaction processing stages.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
   int checked;
   int expected_total;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, int expected_total = 16);
+  // Initialize the scoreboard instance.
+  function new(mailbox#(peripheral_transaction) monitor_to_scoreboard,  // Samples delivered for checking.
+               int expected_total = 16  // Required transaction count.
+                 );
     this.monitor_to_scoreboard = monitor_to_scoreboard;
     this.expected_total        = expected_total;
     this.checked               = 0;
   endfunction
 
+  // Check the transactions delivered to the scoreboard.
   task run();
+    // Transaction used for this step of the test.
     peripheral_transaction tr;
     while (checked < expected_total) begin
       monitor_to_scoreboard.get(tr);
-      if (tr.err)
-        $fatal(1, "APB4 DMA unexpected bus error at %h", tr.addr);
+      if (tr.err) $fatal(1, "APB4 DMA unexpected bus error at %h", tr.addr);
       if (tr.check_data && tr.rdata !== tr.expected)
         $fatal(1, "APB4 DMA mismatch at %h: got %h, expected %h", tr.addr, tr.rdata, tr.expected);
       checked++;

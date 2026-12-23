@@ -39,90 +39,151 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
-use work.peripheral_wb_pkg.all;
-use work.peripheral_types_design_pkg.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+  use work.peripheral_wb_pkg.all;
+  use work.peripheral_types_design_pkg.all;
+  use work.peripheral_types_model_pkg.all;
+
+-- Check a DMA transfer through the Wishbone register interface.
 
 entity peripheral_types_testbench is
 end entity peripheral_types_testbench;
 
+-- Program the DMA and verify the destination memory through bus reads.
+
 architecture test of peripheral_types_testbench is
-  signal wb_clk_i : std_logic := '0';
-  signal wb_rst_i : std_logic := '1';
+
+  -- Timing and control for the Wishbone test.
+  signal wb_clk_i : std_logic                     := '0';
+  signal wb_rst_i : std_logic                     := '1';
   signal wb_adr_i : std_logic_vector(31 downto 0) := (others => '0');
   signal wb_dat_i : std_logic_vector(31 downto 0) := (others => '0');
   signal wb_sel_i : std_logic_vector(3 downto 0)  := x"F";
-  signal wb_we_i  : std_logic := '0';
-  signal wb_cyc_i : std_logic := '0';
-  signal wb_stb_i : std_logic := '0';
-  signal wb_cti_i : std_logic_vector(2 downto 0) := "000";
-  signal wb_bte_i : std_logic_vector(1 downto 0) := "00";
+  signal wb_we_i  : std_logic                     := '0';
+  signal wb_cyc_i : std_logic                     := '0';
+  signal wb_stb_i : std_logic                     := '0';
+  signal wb_cti_i : std_logic_vector(2 downto 0)  := "000";
+  signal wb_bte_i : std_logic_vector(1 downto 0)  := "00";
   signal wb_dat_o : std_logic_vector(31 downto 0);
-  signal wb_ack_o, wb_err_o, wb_rty_o : std_logic;
+  signal wb_ack_o : std_logic;
+  signal wb_err_o : std_logic;
+  signal wb_rty_o : std_logic;
+
 begin
+
   wb_clk_i <= not wb_clk_i after 5 ns;
 
-  dut : entity work.peripheral_types_design
+  -- Connect the Wishbone signals to the design under test.
+  u_dut : entity work.peripheral_types_design
     port map (
-      wb_clk_i => wb_clk_i, wb_rst_i => wb_rst_i, wb_adr_i => wb_adr_i, wb_dat_i => wb_dat_i,
-      wb_sel_i => wb_sel_i, wb_we_i => wb_we_i, wb_cyc_i => wb_cyc_i, wb_stb_i => wb_stb_i,
-      wb_cti_i => wb_cti_i, wb_bte_i => wb_bte_i, wb_dat_o => wb_dat_o, wb_ack_o => wb_ack_o,
-      wb_err_o => wb_err_o, wb_rty_o => wb_rty_o
+      wb_clk_i => wb_clk_i,
+      wb_rst_i => wb_rst_i,
+      wb_adr_i => wb_adr_i,
+      wb_dat_i => wb_dat_i,
+      wb_sel_i => wb_sel_i,
+      wb_we_i  => wb_we_i,
+      wb_cyc_i => wb_cyc_i,
+      wb_stb_i => wb_stb_i,
+      wb_cti_i => wb_cti_i,
+      wb_bte_i => wb_bte_i,
+      wb_dat_o => wb_dat_o,
+      wb_ack_o => wb_ack_o,
+      wb_err_o => wb_err_o,
+      wb_rty_o => wb_rty_o
     );
 
-  stimulus : process
+  -- Reset the bus and exercise transfers with checked responses.
+  p_stimulus : process
+
+    -- Local data for the Wishbone transfer checks.
     variable rdata : std_logic_vector(31 downto 0);
     variable done  : boolean := false;
+    -- Hold the interface in reset before starting bus traffic.
+
     procedure reset_bus is
     begin
+
       wb_rst_i <= '1'; wb_cyc_i <= '0'; wb_stb_i <= '0'; wb_we_i <= '0';
       wait until falling_edge(wb_clk_i);
       wait until falling_edge(wb_clk_i);
       wait until falling_edge(wb_clk_i);
       wb_rst_i <= '0';
       wait until falling_edge(wb_clk_i);
+
     end procedure;
 
-    procedure bus_write(constant addr : in std_logic_vector(31 downto 0); constant data : in std_logic_vector(31 downto 0)) is
+    -- Issue a Wishbone write and wait for completion.
+
+    procedure bus_write (
+      -- Inputs for this Wishbone transaction.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      constant DATA : in std_logic_vector(31 downto 0)
+    ) is
     begin
+
       wait until falling_edge(wb_clk_i);
-      wb_adr_i <= addr; wb_dat_i <= data; wb_sel_i <= x"F"; wb_we_i <= '1'; wb_cyc_i <= '1'; wb_stb_i <= '1';
+      wb_adr_i <= ADDR; wb_dat_i <= DATA; wb_sel_i <= x"F"; wb_we_i <= '1'; wb_cyc_i <= '1'; wb_stb_i <= '1';
+
       for cyc in 0 to 31 loop
+
         wait until rising_edge(wb_clk_i);
         wait for 1 ns;
         exit when wb_ack_o = '1' or wb_err_o = '1';
+
       end loop;
-      assert wb_ack_o = '1' and wb_err_o = '0' report "WB write error" severity failure;
+
+      -- Check the write response on Wishbone.
+      a_wb_write : assert wb_ack_o = '1' and wb_err_o = '0' report "WB write error" severity failure;
       wait until falling_edge(wb_clk_i);
       wb_cyc_i <= '0'; wb_stb_i <= '0'; wb_we_i <= '0';
+
     end procedure;
 
-    procedure bus_read(constant addr : in std_logic_vector(31 downto 0); variable data : out std_logic_vector(31 downto 0)) is
+    -- Issue a Wishbone read and sample the response at completion.
+
+    procedure bus_read (
+      -- Inputs for this Wishbone transaction.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      -- Return the sampled bus data to the caller.
+      variable data : out std_logic_vector(31 downto 0)
+    ) is
     begin
+
       wait until falling_edge(wb_clk_i);
-      wb_adr_i <= addr; wb_dat_i <= (others => '0'); wb_sel_i <= x"F"; wb_we_i <= '0'; wb_cyc_i <= '1'; wb_stb_i <= '1';
+      wb_adr_i <= ADDR; wb_dat_i <= (others => '0'); wb_sel_i <= x"F"; wb_we_i <= '0'; wb_cyc_i <= '1'; wb_stb_i <= '1';
+
       for cyc in 0 to 31 loop
+
         wait until rising_edge(wb_clk_i);
         wait for 1 ns;
         exit when wb_ack_o = '1' or wb_err_o = '1';
+
       end loop;
-      assert wb_ack_o = '1' and wb_err_o = '0' report "WB read error" severity failure;
-      data := wb_dat_o;
+
+      -- Check the read response on Wishbone.
+      a_wb_read : assert wb_ack_o = '1' and wb_err_o = '0' report "WB read error" severity failure;
+      data     := wb_dat_o;
       wait until falling_edge(wb_clk_i);
       wb_cyc_i <= '0'; wb_stb_i <= '0';
+
     end procedure;
+
   begin
+
     reset_bus;
 
     -- 1. Initialize Tile 0 local RAM
     for idx in 0 to 3 loop
+
       bus_write(std_logic_vector(to_unsigned(16#100# + idx * 4, 32)), DMA_TEST_WORDS(idx));
+
     end loop;
+
     bus_read(x"00000100", rdata);
-    assert rdata = DMA_TEST_WORDS(0) report "WB DMA mem0 readback mismatch" severity failure;
+    -- Verify the source data by reading it back.
+    a_wb_dma_mem0_readback : assert rdata = DMA_TEST_WORDS(0) report "WB DMA mem0 readback mismatch" severity failure;
 
     -- 2. Program DMA Entry 0 for L2R transfer
     bus_write(x"00000000", DMA_DEFAULT_CFG.laddr);
@@ -134,24 +195,35 @@ begin
 
     -- 3. Poll DMA done
     done := false;
+
     for poll in 0 to 255 loop
+
       bus_read(x"00000014", rdata);
+
       if rdata(0) = '1' then
         done := true;
         exit;
       end if;
+
     end loop;
-    assert done report "WB DMA transfer timeout" severity failure;
+
+    -- Bound the wait for DMA completion.
+    a_wb_dma_transfer_timeout : assert done report "WB DMA transfer timeout" severity failure;
 
     -- 4. Verify Tile 1 local RAM
     for idx in 0 to 3 loop
+
       bus_read(std_logic_vector(to_unsigned(16#220# + idx * 4, 32)), rdata);
-      assert rdata = DMA_TEST_WORDS(idx)
+      -- Check the destination word after the transfer.
+      a_wb_dma_mem1 : assert rdata = DMA_TEST_WORDS(idx)
         report "WB DMA mem1[" & integer'image(idx) & "] mismatch" severity failure;
+
     end loop;
 
     report "WB DMA procedures verification PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

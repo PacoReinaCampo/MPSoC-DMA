@@ -38,25 +38,38 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
 import peripheral_bb_pkg::*;
 `include "peripheral_model.sv"
 
+// Generate the bus clock and connect the test interface to the design under test.
 module peripheral_testbench;
+  // Clock for the transfer interface.
   bit clk;
-  always #5 clk = ~clk;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    clk = ~clk;
+  end
 
-  peripheral_design_if vif (clk);
-  peripheral_design dut (
-    .clk(vif.clk), .rst(vif.rst), .bb_addr_i(vif.bb_addr_i), .bb_din_i(vif.bb_din_i),
-    .bb_en_i(vif.bb_en_i), .bb_we_i(vif.bb_we_i), .bb_dout_o(vif.bb_dout_o)
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (clk);
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_design u_dut (
+    .clk      (u_bus.clk),
+    .rst      (u_bus.rst),
+    .bb_addr_i(u_bus.bb_addr_i),
+    .bb_din_i (u_bus.bb_din_i),
+    .bb_en_i  (u_bus.bb_en_i),
+    .bb_we_i  (u_bus.bb_we_i),
+    .bb_dout_o(u_bus.bb_dout_o)
   );
 
-  initial begin
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
-    vif.run();
+    u_bus.run();
     $finish;
   end
 endmodule

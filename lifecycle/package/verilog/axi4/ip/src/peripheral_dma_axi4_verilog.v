@@ -38,13 +38,15 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Expose the DMA tile through the packaged AXI interface.
 module peripheral_dma_axi4_verilog #(
+  // Tile identifier used for packet routing.
   parameter TILEID = 0
 ) (
   // Common signals
-  input  wire        aclk,
-  input  wire        aresetn,
-  output wire [ 3:0] irq,
+  input  wire       aclk,
+  input  wire       aresetn,
+  output wire [3:0] irq,
 
   // Network on Chip
   input  wire [33:0] noc_in_req_flit,
@@ -144,60 +146,92 @@ module peripheral_dma_axi4_verilog #(
 );
 
   // Convert aligned word bursts to individual DMA register accesses.
-  localparam WR_IDLE = 0, WR_DATA = 1, WR_SEND = 2, WR_WAIT = 3, WR_NEXT = 4, WR_RESP = 5;
-  localparam RD_IDLE = 0, RD_SEND = 1, RD_WAIT = 2, RD_RESP = 3;
+  localparam STATE_WR_IDLE = 0;
+  localparam STATE_WR_DATA = 1;
+  localparam STATE_WR_SEND = 2;
+  localparam STATE_WR_WAIT = 3;
+  localparam STATE_WR_NEXT = 4;
+  localparam STATE_WR_RESP = 5;
+  localparam STATE_RD_IDLE = 0;
+  localparam STATE_RD_SEND = 1;
+  localparam STATE_RD_WAIT = 2;
+  localparam STATE_RD_RESP = 3;
 
+  // Burst progress and configuration bridge state for both channels.
   reg [ 2:0] wr_state;
   reg [ 1:0] rd_state;
-  reg [11:0] wr_addr, rd_addr;
-  reg [ 7:0] wr_left, rd_left, wr_len, rd_len;
-  reg [ 1:0] wr_burst, rd_burst, wr_resp, rd_resp;
-  reg [ 3:0] wr_id, rd_id;
-  reg [ 2:0] cfg_awprot, cfg_arprot;
-  reg [31:0] cfg_wdata, rd_data;
-  reg        cfg_awvalid, cfg_wvalid;
-  reg        wr_bad, rd_bad;
+  reg [11:0] wr_addr;
+  reg [11:0] rd_addr;
+  reg [ 7:0] wr_left;
+  reg [ 7:0] rd_left;
+  reg [ 7:0] wr_len;
+  reg [ 7:0] rd_len;
+  reg [ 1:0] wr_burst;
+  reg [ 1:0] rd_burst;
+  reg [ 1:0] wr_resp;
+  reg [ 1:0] rd_resp;
+  reg [ 3:0] wr_id;
+  reg [ 3:0] rd_id;
+  reg [ 2:0] cfg_awprot;
+  reg [ 2:0] cfg_arprot;
+  reg [31:0] cfg_wdata;
+  reg [31:0] rd_data;
+  reg        cfg_awvalid;
+  reg        cfg_wvalid;
+  reg        wr_bad;
+  reg        rd_bad;
 
-  wire        rst         = ~aresetn;
-  wire [31:0] cfg_awaddr  = {20'b0, wr_addr};
-  wire [31:0] cfg_araddr  = {20'b0, rd_addr};
-  wire [ 3:0] cfg_wstrb   = 4'hf;
-  wire        cfg_bready  = wr_state == WR_WAIT;
-  wire        cfg_arvalid = rd_state == RD_SEND && !rd_bad && rd_addr < 128;
-  wire        cfg_rready  = rd_state == RD_WAIT;
-  wire        cfg_awready, cfg_wready, cfg_bvalid, cfg_arready, cfg_rvalid;
-  wire [ 1:0] cfg_bresp, cfg_rresp;
+  // Reset and local bus connections.
+  wire        rst = ~aresetn;
+  wire [31:0] cfg_awaddr = {20'b0, wr_addr};
+  wire [31:0] cfg_araddr = {20'b0, rd_addr};
+  wire [ 3:0] cfg_wstrb = 4'hf;
+  wire        cfg_bready = wr_state == STATE_WR_WAIT;
+  wire        cfg_arvalid = rd_state == STATE_RD_SEND && !rd_bad && rd_addr < 128;
+  wire        cfg_rready = rd_state == STATE_RD_WAIT;
+  wire        cfg_awready;
+  wire        cfg_wready;
+  wire        cfg_bvalid;
+  wire        cfg_arready;
+  wire        cfg_rvalid;
+  wire [ 1:0] cfg_bresp;
+  wire [ 1:0] cfg_rresp;
   wire [31:0] cfg_rdata;
 
+  // Calculate the next burst address within the configuration window.
   function [11:0] next_addr;
+    // Current address, burst mode and length.
     input [11:0] addr;
-    input [ 1:0] burst;
-    input [ 7:0] len;
-    reg   [11:0] mask;
+    input [1:0] burst;
+    input [7:0] len;
+    // Mask used to select the applicable bits.
+    reg [11:0] mask;
     begin
       mask = {2'b0, len, 2'b11};
       case (burst)
-        2'b00: next_addr = addr;
-        2'b10: next_addr = (addr & ~mask) | ((addr + 12'd4) & mask);
+        2'b00:   next_addr = addr;
+        2'b10:   next_addr = (addr & ~mask) | ((addr + 12'd4) & mask);
         default: next_addr = addr + 12'd4;
       endcase
     end
   endfunction
 
-  assign s_axi_awready = wr_state == WR_IDLE && aresetn;
-  assign s_axi_wready  = wr_state == WR_DATA;
-  assign s_axi_bvalid  = wr_state == WR_RESP;
+  assign s_axi_awready = wr_state == STATE_WR_IDLE && aresetn;
+  assign s_axi_wready  = wr_state == STATE_WR_DATA;
+  assign s_axi_bvalid  = wr_state == STATE_WR_RESP;
   assign s_axi_bid     = wr_id;
   assign s_axi_bresp   = wr_resp;
 
-  always @(posedge aclk) begin
+  // Sequence write beats through the configuration port and return the burst response.
+  always @(posedge aclk) begin : p_write_bridge
     if (rst) begin
-      wr_state    <= WR_IDLE;
+      wr_state    <= STATE_WR_IDLE;
       cfg_awvalid <= 1'b0;
       cfg_wvalid  <= 1'b0;
     end else begin
       case (wr_state)
-        WR_IDLE: if (s_axi_awvalid) begin
+        STATE_WR_IDLE:
+        if (s_axi_awvalid) begin
           wr_id      <= s_axi_awid;
           wr_addr    <= s_axi_awaddr;
           wr_left    <= s_axi_awlen;
@@ -206,60 +240,65 @@ module peripheral_dma_axi4_verilog #(
           cfg_awprot <= s_axi_awprot;
           wr_bad     <= s_axi_awsize != 2 || s_axi_awaddr[1:0] != 0 || s_axi_awburst == 3;
           wr_resp    <= 2'b00;
-          wr_state   <= WR_DATA;
+          wr_state   <= STATE_WR_DATA;
         end
-        WR_DATA: if (s_axi_wvalid) begin
+        STATE_WR_DATA:
+        if (s_axi_wvalid) begin
           // Invalid accesses must not start a transfer or change the table.
           if (wr_bad || s_axi_wlast != (wr_left == 0) || (s_axi_wstrb != 0 && s_axi_wstrb != 15)) begin
             wr_resp  <= 2'b10;
-            wr_state <= WR_NEXT;
+            wr_state <= STATE_WR_NEXT;
           end else if (wr_addr >= 128) begin
             wr_resp  <= 2'b11;
-            wr_state <= WR_NEXT;
+            wr_state <= STATE_WR_NEXT;
           end else if (s_axi_wstrb == 0) begin
-            wr_state <= WR_NEXT;
+            wr_state <= STATE_WR_NEXT;
           end else begin
             cfg_wdata   <= s_axi_wdata;
             cfg_awvalid <= 1'b1;
             cfg_wvalid  <= 1'b1;
-            wr_state    <= WR_SEND;
+            wr_state    <= STATE_WR_SEND;
           end
         end
-        WR_SEND: begin
+        STATE_WR_SEND: begin
           if (cfg_awready) cfg_awvalid <= 1'b0;
           if (cfg_wready) cfg_wvalid <= 1'b0;
-          if ((!cfg_awvalid || cfg_awready) && (!cfg_wvalid || cfg_wready)) wr_state <= WR_WAIT;
+          if ((!cfg_awvalid || cfg_awready) && (!cfg_wvalid || cfg_wready)) wr_state <= STATE_WR_WAIT;
         end
-        WR_WAIT: if (cfg_bvalid) begin
+        STATE_WR_WAIT:
+        if (cfg_bvalid) begin
           if (cfg_bresp != 0) wr_resp <= cfg_bresp;
-          wr_state <= WR_NEXT;
+          wr_state <= STATE_WR_NEXT;
         end
-        WR_NEXT: if (wr_left == 0) begin
-          wr_state <= WR_RESP;
+        STATE_WR_NEXT:
+        if (wr_left == 0) begin
+          wr_state <= STATE_WR_RESP;
         end else begin
           wr_addr  <= next_addr(wr_addr, wr_burst, wr_len);
           wr_left  <= wr_left - 1'b1;
-          wr_state <= WR_DATA;
+          wr_state <= STATE_WR_DATA;
         end
-        WR_RESP: if (s_axi_bready) wr_state <= WR_IDLE;
-        default: wr_state <= WR_IDLE;
+        STATE_WR_RESP: if (s_axi_bready) wr_state <= STATE_WR_IDLE;
+        default:       wr_state <= STATE_WR_IDLE;
       endcase
     end
   end
 
-  assign s_axi_arready = rd_state == RD_IDLE && aresetn;
-  assign s_axi_rvalid  = rd_state == RD_RESP;
+  assign s_axi_arready = rd_state == STATE_RD_IDLE && aresetn;
+  assign s_axi_rvalid  = rd_state == STATE_RD_RESP;
   assign s_axi_rid     = rd_id;
   assign s_axi_rresp   = rd_resp;
   assign s_axi_rdata   = rd_data;
   assign s_axi_rlast   = rd_left == 0;
 
-  always @(posedge aclk) begin
+  // Fetch each read beat through the configuration port and track burst completion.
+  always @(posedge aclk) begin : p_read_bridge
     if (rst) begin
-      rd_state <= RD_IDLE;
+      rd_state <= STATE_RD_IDLE;
     end else begin
       case (rd_state)
-        RD_IDLE: if (s_axi_arvalid) begin
+        STATE_RD_IDLE:
+        if (s_axi_arvalid) begin
           rd_id      <= s_axi_arid;
           rd_addr    <= s_axi_araddr;
           rd_left    <= s_axi_arlen;
@@ -267,30 +306,33 @@ module peripheral_dma_axi4_verilog #(
           rd_burst   <= s_axi_arburst;
           cfg_arprot <= s_axi_arprot;
           rd_bad     <= s_axi_arsize != 2 || s_axi_araddr[1:0] != 0 || s_axi_arburst == 3;
-          rd_state   <= RD_SEND;
+          rd_state   <= STATE_RD_SEND;
         end
-        RD_SEND: if (rd_bad || rd_addr >= 128) begin
+        STATE_RD_SEND:
+        if (rd_bad || rd_addr >= 128) begin
           rd_resp  <= rd_bad ? 2'b10 : 2'b11;
           rd_data  <= 0;
-          rd_state <= RD_RESP;
+          rd_state <= STATE_RD_RESP;
         end else if (cfg_arready) begin
-          rd_state <= RD_WAIT;
+          rd_state <= STATE_RD_WAIT;
         end
-        RD_WAIT: if (cfg_rvalid) begin
+        STATE_RD_WAIT:
+        if (cfg_rvalid) begin
           rd_resp  <= cfg_rresp;
           rd_data  <= cfg_rdata;
-          rd_state <= RD_RESP;
+          rd_state <= STATE_RD_RESP;
         end
-        RD_RESP: if (s_axi_rready) begin
+        STATE_RD_RESP:
+        if (s_axi_rready) begin
           if (rd_left == 0) begin
-            rd_state <= RD_IDLE;
+            rd_state <= STATE_RD_IDLE;
           end else begin
             rd_addr  <= next_addr(rd_addr, rd_burst, rd_len);
             rd_left  <= rd_left - 1'b1;
-            rd_state <= RD_SEND;
+            rd_state <= STATE_RD_SEND;
           end
         end
-        default: rd_state <= RD_IDLE;
+        default: rd_state <= STATE_RD_IDLE;
       endcase
     end
   end
@@ -314,9 +356,10 @@ module peripheral_dma_axi4_verilog #(
   assign m_axi_arqos    = 4'd0;
   assign m_axi_arregion = 4'd0;
 
+  // Connect the dma top axi4 interface.
   peripheral_dma_top_axi4 #(
     .TILEID(TILEID)
-  ) peripheral_dma_top_axi4_i (
+  ) u_dma_top_axi4 (
     .clk              (aclk),
     .rst              (rst),
     .noc_in_req_flit  (noc_in_req_flit),

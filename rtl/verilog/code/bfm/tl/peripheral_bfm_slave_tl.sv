@@ -1,14 +1,15 @@
+// Declare the bus pins for the slave model. This shell contains no transfer logic.
 module peripheral_bfm_slave_tl #(
-  parameter TL_AW=32,                        // Address width in bits
-  parameter TL_DW=32,                        // Data width in bits
-  parameter TL_SRCW=8,                       // Source id width in bits
-  parameter TL_SINKW=1,                      // Sink id width in bits
-  parameter TL_DBW=(TL_DW>>3),               // Data mask width in bits
-  parameter TL_SZW=$clog2($clog2(TL_DBW)+1)  // Size width in bits
+  parameter TL_AW    = 32,                         // Address width in bits
+  parameter TL_DW    = 32,                         // Data width in bits
+  parameter TL_SRCW  = 8,                          // Source id width in bits
+  parameter TL_SINKW = 1,                          // Sink id width in bits
+  parameter TL_DBW   = (TL_DW >> 3),               // Data mask width in bits
+  parameter TL_SZW   = $clog2($clog2(TL_DBW) + 1)  // Size width in bits
 ) (
   // Global Signals
-  output reg  clk,
-  output reg  reset,
+  output reg clk,
+  output reg reset,
 
   // Channel A Signals (Mandatory)
   input  wire [         2:0] a_opcode,
@@ -46,16 +47,16 @@ module peripheral_bfm_slave_tl #(
   output reg                 c_ready,
 
   // Channel D Signals (Mandatory)
-  input  wire [         2:0] d_opcode,
-  input  wire [         2:0] d_param,
-  input  wire [TL_SZW  -1:0] d_size,
-  input  wire [TL_SRCW -1:0] d_source,
-  input  wire [TL_SINKW-1:0] d_sink,
-  input  wire                d_denied
-  input  wire [TL_DW   -1:0] d_data,
-  input  wire                d_corrupt,
-  input  wire                d_valid,
-  input  wire                d_ready,
+  input wire [         2:0] d_opcode,
+  input wire [         2:0] d_param,
+  input wire [TL_SZW  -1:0] d_size,
+  input wire [TL_SRCW -1:0] d_source,
+  input wire [TL_SINKW-1:0] d_sink,
+  input wire                d_denied,
+  input wire [TL_DW   -1:0] d_data,
+  input wire                d_corrupt,
+  input wire                d_valid,
+  input wire                d_ready,
 
   // Channel E Signals (TL-C only)
   input  wire [TL_SINKW-1:0] e_sink,

@@ -42,29 +42,37 @@
 
 import peripheral_bb_pkg::*;
 
+// Generate the bus clock and connect the test interface to the design under test.
 module peripheral_testbench;
+  // Clock for the transfer interface.
   bit mclk;
 
-  always #5 mclk = ~mclk;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    mclk = ~mclk;
+  end
 
-  peripheral_design_if vif (mclk);
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (mclk);
 
+  // Connect the design under test to the stimulus and response paths.
   peripheral_design #(
     .BASE_ADDR(BB_BASE_ADDR)
-  ) dut (
-    .per_dout(vif.per_dout),
-    .mclk    (vif.mclk),
-    .per_addr(vif.per_addr),
-    .per_din (vif.per_din),
-    .per_en  (vif.per_en),
-    .per_we  (vif.per_we),
-    .puc_rst (vif.puc_rst)
+  ) u_dut (
+    .per_dout(u_bus.per_dout),
+    .mclk    (u_bus.mclk),
+    .per_addr(u_bus.per_addr),
+    .per_din (u_bus.per_din),
+    .per_en  (u_bus.per_en),
+    .per_we  (u_bus.per_we),
+    .puc_rst (u_bus.puc_rst)
   );
 
-  initial begin
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
-    vif.run();
+    u_bus.run();
     $display("Peripheral tasks BB template PASS");
     $finish;
   end

@@ -38,19 +38,25 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the transaction agent to its scoreboard.
 class peripheral_environment;
-  virtual peripheral_design_if vif;
-  peripheral_agent      agent;
-  peripheral_scoreboard scoreboard;
+  // Virtual interface used to access the test signals.
+  virtual peripheral_design_if      vif;
+  peripheral_agent                  agent;
+  peripheral_scoreboard             scoreboard;
   mailbox #(peripheral_transaction) mon2sb;
 
-  function new(virtual peripheral_design_if vif);
+  // Initialize the environment instance.
+  function new(
+  // Virtual interface for access to the test signals.
+               virtual peripheral_design_if vif);
     this.vif   = vif;
     mon2sb     = new();
     agent      = new(vif, mon2sb);
     scoreboard = new(mon2sb, 16);
   endfunction
 
+  // Start the agent and scoreboard for the test.
   task run();
     vif.reset_bus();
     agent.run();

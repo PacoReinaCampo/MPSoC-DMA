@@ -39,75 +39,119 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
-use work.peripheral_bb_pkg.all;
-use work.peripheral_types_design_pkg.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+  use work.peripheral_bb_pkg.all;
+  use work.peripheral_types_design_pkg.all;
+  use work.peripheral_types_model_pkg.all;
+
+-- Check a DMA transfer through the BB register interface.
 
 entity peripheral_types_testbench is
 end entity peripheral_types_testbench;
 
+-- Program the DMA and verify the destination memory through bus reads.
+
 architecture test of peripheral_types_testbench is
-  signal clk       : std_logic := '0';
-  signal rst       : std_logic := '1';
+
+  -- Timing and control for the BB test.
+  signal clk       : std_logic                     := '0';
+  signal rst       : std_logic                     := '1';
   signal bb_addr_i : std_logic_vector(31 downto 0) := (others => '0');
   signal bb_din_i  : std_logic_vector(31 downto 0) := (others => '0');
-  signal bb_en_i   : std_logic := '0';
-  signal bb_we_i   : std_logic := '0';
+  signal bb_en_i   : std_logic                     := '0';
+  signal bb_we_i   : std_logic                     := '0';
   signal bb_dout_o : std_logic_vector(31 downto 0);
+
 begin
+
   clk <= not clk after 5 ns;
 
-  dut : entity work.peripheral_types_design
+  -- Connect the BB signals to the design under test.
+  u_dut : entity work.peripheral_types_design
     port map (
-      clk => clk, rst => rst, bb_addr_i => bb_addr_i, bb_din_i => bb_din_i,
-      bb_en_i => bb_en_i, bb_we_i => bb_we_i, bb_dout_o => bb_dout_o
+      clk       => clk,
+      rst       => rst,
+      bb_addr_i => bb_addr_i,
+      bb_din_i  => bb_din_i,
+      bb_en_i   => bb_en_i,
+      bb_we_i   => bb_we_i,
+      bb_dout_o => bb_dout_o
     );
 
-  stimulus : process
+  -- Reset the bus and exercise transfers with checked responses.
+  p_stimulus : process
+
+    -- Local data for the BB transfer checks.
     variable rdata : std_logic_vector(31 downto 0);
     variable done  : boolean := false;
+    -- Hold the interface in reset before starting bus traffic.
+
     procedure reset_bus is
     begin
+
       rst <= '1'; bb_en_i <= '0'; bb_we_i <= '0';
       wait until falling_edge(clk);
       wait until falling_edge(clk);
       wait until falling_edge(clk);
       rst <= '0';
       wait until falling_edge(clk);
+
     end procedure;
 
-    procedure bus_write(constant addr : in std_logic_vector(31 downto 0); constant data : in std_logic_vector(31 downto 0)) is
+    -- Issue a BB write and wait for completion.
+
+    procedure bus_write (
+      -- Inputs for this BB transaction.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      constant DATA : in std_logic_vector(31 downto 0)
+    ) is
     begin
+
       wait until falling_edge(clk);
-      bb_addr_i <= addr; bb_din_i <= data; bb_en_i <= '1'; bb_we_i <= '1';
+      bb_addr_i <= ADDR; bb_din_i <= DATA; bb_en_i <= '1'; bb_we_i <= '1';
       wait until rising_edge(clk);
       wait for 1 ns;
       wait until falling_edge(clk);
-      bb_en_i <= '0'; bb_we_i <= '0';
+      bb_en_i   <= '0'; bb_we_i <= '0';
+
     end procedure;
 
-    procedure bus_read(constant addr : in std_logic_vector(31 downto 0); variable data : out std_logic_vector(31 downto 0)) is
+    -- Issue a BB read and sample the response at completion.
+
+    procedure bus_read (
+      -- Inputs for this BB transaction.
+      constant ADDR : in std_logic_vector(31 downto 0);
+      -- Return the sampled bus data to the caller.
+      variable data : out std_logic_vector(31 downto 0)
+    ) is
     begin
+
       wait until falling_edge(clk);
-      bb_addr_i <= addr; bb_din_i <= (others => '0'); bb_en_i <= '1'; bb_we_i <= '0';
+      bb_addr_i <= ADDR; bb_din_i <= (others => '0'); bb_en_i <= '1'; bb_we_i <= '0';
       wait until rising_edge(clk);
       wait for 1 ns;
-      data := bb_dout_o;
+      data      := bb_dout_o;
       wait until falling_edge(clk);
-      bb_en_i <= '0';
+      bb_en_i   <= '0';
+
     end procedure;
+
   begin
+
     reset_bus;
 
     -- 1. Initialize Tile 0 local RAM
     for idx in 0 to 3 loop
+
       bus_write(std_logic_vector(to_unsigned(16#100# + idx * 4, 32)), DMA_TEST_WORDS(idx));
+
     end loop;
+
     bus_read(x"00000100", rdata);
-    assert rdata = DMA_TEST_WORDS(0) report "BB DMA mem0 readback mismatch" severity failure;
+    -- Verify the source data by reading it back.
+    a_bb_dma_mem0_readback : assert rdata = DMA_TEST_WORDS(0) report "BB DMA mem0 readback mismatch" severity failure;
 
     -- 2. Program DMA Entry 0 for L2R transfer
     bus_write(x"00000000", DMA_DEFAULT_CFG.laddr);
@@ -119,24 +163,35 @@ begin
 
     -- 3. Poll DMA done
     done := false;
+
     for poll in 0 to 255 loop
+
       bus_read(x"00000014", rdata);
+
       if rdata(0) = '1' then
         done := true;
         exit;
       end if;
+
     end loop;
-    assert done report "BB DMA transfer timeout" severity failure;
+
+    -- Bound the wait for DMA completion.
+    a_bb_dma_transfer_timeout : assert done report "BB DMA transfer timeout" severity failure;
 
     -- 4. Verify Tile 1 local RAM
     for idx in 0 to 3 loop
+
       bus_read(std_logic_vector(to_unsigned(16#220# + idx * 4, 32)), rdata);
-      assert rdata = DMA_TEST_WORDS(idx)
+      -- Check the destination word after the transfer.
+      a_bb_dma_mem1 : assert rdata = DMA_TEST_WORDS(idx)
         report "BB DMA mem1[" & integer'image(idx) & "] mismatch" severity failure;
+
     end loop;
 
     report "BB DMA types verification PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

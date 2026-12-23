@@ -42,10 +42,13 @@
 import peripheral_dma_pkg::*;
 import peripheral_axi4_pkg::*;
 
+// Execute incoming DMA requests on the local bus and assemble response flits.
 module peripheral_dma_target_axi4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Total bits per flit, including its type.
   parameter FLIT_WIDTH         = 34,
   parameter STATE_WIDTH        = 4,
   parameter STATE_IDLE         = 4'b0000,
@@ -59,19 +62,23 @@ module peripheral_dma_target_axi4 #(
   parameter STATE_R2L_GENADDR  = 4'b1000,
   parameter STATE_R2L_DATA     = 4'b1001,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
   // NOC-Interface
+  // Outgoing NoC flit and ready/valid handshake.
   output reg [FLIT_WIDTH-1:0] noc_out_flit,
   output reg                  noc_out_valid,
   input                       noc_out_ready,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -89,9 +96,9 @@ module peripheral_dma_target_axi4 #(
   input                       axi4_wready,
 
   // AXI4-Lite Write Response Channel
-  input      [           1:0] axi4_bresp,
-  input                       axi4_bvalid,
-  output reg                  axi4_bready,
+  input      [1:0] axi4_bresp,
+  input            axi4_bvalid,
+  output reg       axi4_bready,
 
   // AXI4-Lite Read Address Channel
   output     [ADDR_WIDTH-1:0] axi4_araddr,
@@ -106,76 +113,84 @@ module peripheral_dma_target_axi4 #(
   output reg                  axi4_rready
 );
 
+  // State encodings for the transfer sequence.
+  localparam STATE_R2L_GETSIZE = 4'b1010;
+
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
   // Buffer between NoC input and AXI4-Lite FSM
-  wire    [              FLIT_WIDTH-1:0] buf_flit;
-  wire                                   buf_valid;
-  reg                                    buf_ready;
-
-  localparam STATE_R2L_GETSIZE = 4'b1010;
+  wire [FLIT_WIDTH-1:0] buf_flit;
+  wire                  buf_valid;
+  // Backpressure from the consumer of the buffered packet.
+  reg                   buf_ready;
 
   // FSM state
-  reg     [             STATE_WIDTH-1:0] state;
-  reg     [             STATE_WIDTH-1:0] nxt_state;
+  reg [STATE_WIDTH-1:0] state;
+  reg [STATE_WIDTH-1:0] nxt_state;
 
   // FSM hidden states
-  reg                                    axi4_waiting;
-  reg                                    nxt_axi4_waiting;
-  reg                                    axi4_r_phase;
-  reg                                    nxt_axi4_r_phase;
-  reg                                    aw_done;
-  reg                                    nxt_aw_done;
-  reg                                    w_done;
-  reg                                    nxt_w_done;
+  reg axi4_waiting;
+  reg nxt_axi4_waiting;
+  reg axi4_r_phase;
+  reg nxt_axi4_r_phase;
+  reg aw_done;
+  reg nxt_aw_done;
+  reg w_done;
+  reg nxt_w_done;
 
   // Store request parameters
-  reg     [              ADDR_WIDTH-1:0] src_address;
-  reg     [              ADDR_WIDTH-1:0] nxt_src_address;
-  reg     [              ADDR_WIDTH-1:0] address;
-  reg     [              ADDR_WIDTH-1:0] nxt_address;
-  reg                                    end_of_request;
-  reg                                    nxt_end_of_request;
-  reg     [         SOURCE_WIDTH   -1:0] src_tile;
-  reg     [         SOURCE_WIDTH   -1:0] nxt_src_tile;
-  reg     [         PACKET_ID_WIDTH-1:0] packet_id;
-  reg     [         PACKET_ID_WIDTH-1:0] nxt_packet_id;
+  reg [     ADDR_WIDTH-1:0] src_address;
+  reg [     ADDR_WIDTH-1:0] nxt_src_address;
+  reg [     ADDR_WIDTH-1:0] address;
+  reg [     ADDR_WIDTH-1:0] nxt_address;
+  reg                       end_of_request;
+  reg                       nxt_end_of_request;
+  reg [SOURCE_WIDTH   -1:0] src_tile;
+  reg [SOURCE_WIDTH   -1:0] nxt_src_tile;
+  reg [PACKET_ID_WIDTH-1:0] packet_id;
+  reg [PACKET_ID_WIDTH-1:0] nxt_packet_id;
 
   // Counter for flits/words in request
-  reg     [              SIZE_WIDTH-1:0] noc_resp_wcounter;
-  reg     [              SIZE_WIDTH-1:0] nxt_noc_resp_wcounter;
+  reg [SIZE_WIDTH-1:0] noc_resp_wcounter;
+  reg [SIZE_WIDTH-1:0] nxt_noc_resp_wcounter;
 
   // Current packet flit/word counter
-  reg     [                         4:0] noc_resp_packet_wcount;
-  reg     [                         4:0] nxt_noc_resp_packet_wcount;
+  reg [4:0] noc_resp_packet_wcount;
+  reg [4:0] nxt_noc_resp_packet_wcount;
 
   // Current packet total number of flits/words
-  reg     [                         4:0] noc_resp_packet_wsize;
-  reg     [                         4:0] nxt_noc_resp_packet_wsize;
+  reg [4:0] noc_resp_packet_wsize;
+  reg [4:0] nxt_noc_resp_packet_wsize;
 
-  reg     [DMA_REQFIELD_SIZE_WIDTH -3:0] resp_wsize;
-  reg     [DMA_REQFIELD_SIZE_WIDTH -3:0] nxt_resp_wsize;
-  reg     [DMA_RESPFIELD_SIZE_WIDTH-3:0] axi4_resp_count;
-  reg     [DMA_RESPFIELD_SIZE_WIDTH-3:0] nxt_axi4_resp_count;
+  // Response size and transfer counter state.
+  reg [DMA_REQFIELD_SIZE_WIDTH -3:0] resp_wsize;
+  reg [DMA_REQFIELD_SIZE_WIDTH -3:0] nxt_resp_wsize;
+  reg [DMA_RESPFIELD_SIZE_WIDTH-3:0] axi4_resp_count;
+  reg [DMA_RESPFIELD_SIZE_WIDTH-3:0] nxt_axi4_resp_count;
 
   // FIFO-Stuff
-  wire                                   data_fifo_valid;
-  reg     [              DATA_WIDTH-1:0] data_fifo       [0:2];  // data storage
-  reg                                    data_fifo_pop;          // NoC pops
-  reg                                    data_fifo_push;         // AXI4-Lite pushes
+  // Word buffer state for the bus and packet paths.
+  wire                  data_fifo_valid;
+  reg  [DATA_WIDTH-1:0] data_fifo                           [0:2];  // data storage
+  reg                   data_fifo_pop;  // NoC pops
+  reg                   data_fifo_push;  // AXI4-Lite pushes
 
-  wire    [              DATA_WIDTH-1:0] data_fifo_out;          // Current first element
-  wire    [              DATA_WIDTH-1:0] data_fifo_in;           // Push element
-  reg     [                         3:0] data_fifo_pos;
+  wire [DATA_WIDTH-1:0] data_fifo_out;  // Current first element
+  wire [DATA_WIDTH-1:0] data_fifo_in;  // Push element
+  // Word buffer state for the bus and packet paths.
+  reg  [           3:0] data_fifo_pos;
 
-  wire                                   data_fifo_empty;
-  wire                                   data_fifo_ready;
+  // Word buffer state for the bus and packet paths.
+  wire data_fifo_empty;
+  wire data_fifo_ready;
 
-  wire                                   buf_last_flit;
+  // End-of-packet indication for the current buffered flit.
+  wire buf_last_flit;
 
-  integer                                i;
+  // Loop indices for the local data path.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -184,7 +199,7 @@ module peripheral_dma_target_axi4 #(
   // Input buffer that stores flits until we have one complete packet
   peripheral_dma_packet_buffer #(
     .FIFO_DEPTH(NOC_PACKET_SIZE)
-  ) dma_packet_buffer (
+  ) u_dma_packet_buffer (
     .clk(clk),
     .rst(rst),
 
@@ -202,7 +217,8 @@ module peripheral_dma_target_axi4 #(
   );
 
   // Is this the last flit of a packet?
-  assign buf_last_flit   = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
+  assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) |
+    (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
 
   // Connect the fifo signals
   assign data_fifo_valid = ~data_fifo_empty;
@@ -212,7 +228,7 @@ module peripheral_dma_target_axi4 #(
   assign data_fifo_out   = data_fifo[0];
 
   // FIFO position pointer logic
-  always @(posedge clk) begin
+  always @(posedge clk) begin : p_update_fifo_position
     if (rst) begin
       data_fifo_pos <= 4'b0001;
     end else begin
@@ -227,7 +243,7 @@ module peripheral_dma_target_axi4 #(
   end
 
   // FIFO data shifting logic
-  always @(posedge clk) begin : data_fifo_shift
+  always @(posedge clk) begin : p_data_fifo_shift
     for (i = 0; i < 3; i = i + 1) begin
       if (data_fifo_pop) begin
         if (data_fifo_push & data_fifo_pos[i+1]) begin
@@ -254,7 +270,7 @@ module peripheral_dma_target_axi4 #(
   assign axi4_arprot = AXI_PROTECTION_NORMAL;
 
   // Next state, counting, control signals
-  always @(*) begin
+  always @(*) begin : p_decode_transfer
     // Default values are old values
     nxt_address                = address;
     nxt_resp_wsize             = resp_wsize;
@@ -400,14 +416,14 @@ module peripheral_dma_target_axi4 #(
 
         if ((noc_resp_wcounter + (NOC_PACKET_SIZE - 2)) < resp_wsize) begin
           noc_out_flit[PACKET_RESP_LAST-1:0] = NOC_PACKET_SIZE - 2;
-          noc_out_flit[PACKET_RESP_LAST]  = 1'b0;
-          nxt_noc_resp_packet_wsize       = NOC_PACKET_SIZE - 2;
-          nxt_noc_resp_packet_wcount      = 5'd1;
+          noc_out_flit[PACKET_RESP_LAST]     = 1'b0;
+          nxt_noc_resp_packet_wsize          = NOC_PACKET_SIZE - 2;
+          nxt_noc_resp_packet_wcount         = 5'd1;
         end else begin
           noc_out_flit[PACKET_RESP_LAST-1:0] = resp_wsize - noc_resp_wcounter;
-          noc_out_flit[PACKET_RESP_LAST]  = 1'b1;
-          nxt_noc_resp_packet_wsize       = resp_wsize - noc_resp_wcounter;
-          nxt_noc_resp_packet_wcount      = 5'd1;
+          noc_out_flit[PACKET_RESP_LAST]     = 1'b1;
+          nxt_noc_resp_packet_wsize          = resp_wsize - noc_resp_wcounter;
+          nxt_noc_resp_packet_wcount         = 5'd1;
         end
         if (noc_out_ready) begin
           nxt_state = STATE_R2L_GENADDR;
@@ -427,7 +443,7 @@ module peripheral_dma_target_axi4 #(
       end
       STATE_R2L_DATA: begin
         // NOC-handling: hold last flit until any in-flight AXI4-Lite read completes
-        noc_out_valid                                   = data_fifo_valid & ~((noc_resp_packet_wcount == noc_resp_packet_wsize) & axi4_r_phase);
+        noc_out_valid = data_fifo_valid & ~((noc_resp_packet_wcount == noc_resp_packet_wsize) & axi4_r_phase);
         noc_out_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB] = data_fifo_out;
         if (noc_resp_packet_wcount == noc_resp_packet_wsize) begin
           noc_out_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] = FLIT_TYPE_LAST;
@@ -477,7 +493,8 @@ module peripheral_dma_target_axi4 #(
           end
         end else begin
           // Read Address phase
-          if (((noc_resp_packet_wcount == noc_resp_packet_wsize) & noc_out_valid & noc_out_ready) | (axi4_resp_count > resp_wsize)) begin
+          if (((noc_resp_packet_wcount == noc_resp_packet_wsize) & noc_out_valid & noc_out_ready) |
+              (axi4_resp_count > resp_wsize)) begin
             axi4_arvalid = 1'b0;
           end else begin
             axi4_arvalid = 1'b1;
@@ -493,7 +510,8 @@ module peripheral_dma_target_axi4 #(
     endcase
   end
 
-  always @(posedge clk) begin
+  // Capture the transfer state and progress counters on the clock edge.
+  always @(posedge clk) begin : p_register_transfer
     if (rst) begin
       state                  <= STATE_IDLE;
       address                <= 32'h0;

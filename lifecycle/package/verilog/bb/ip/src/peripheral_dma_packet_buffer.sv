@@ -43,28 +43,36 @@
 
 import peripheral_dma_pkg::*;
 
+// Queue incoming flits and expose a packet once its final flit is buffered.
 module peripheral_dma_packet_buffer #(
+  // Interface widths and sizing parameters.
   parameter DATA_WIDTH = 32,
   parameter FLIT_WIDTH = DATA_WIDTH + 2,
 
+  // Packet buffer capacity and packet length width.
   parameter FIFO_DEPTH = 16,
   parameter SIZE_WIDTH = $clog2(17),
 
+  // Ready and busy parameter values for the packet buffer.
   parameter READY = 1'b0,
-            BUSY  = 1'b1
+  parameter BUSY  = 1'b1
 ) (
   // inputs
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // Incoming flit and acceptance handshake.
   input  [FLIT_WIDTH-1:0] in_flit,
   input                   in_valid,
   output                  in_ready,
 
+  // Buffered flit and downstream handshake.
   output [FLIT_WIDTH-1:0] out_flit,
   output                  out_valid,
   input                   out_ready,
 
+  // Flit count for the packet available at the output.
   output reg [SIZE_WIDTH-1:0] out_size
 );
 
@@ -73,26 +81,34 @@ module peripheral_dma_packet_buffer #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Signals for fifo
-  reg     [FLIT_WIDTH-1:0] fifo_data      [0:FIFO_DEPTH-1];  // actual fifo
-  reg     [FIFO_DEPTH : 0] fifo_write_ptr;
+  reg [FLIT_WIDTH-1:0] fifo_data      [0:FIFO_DEPTH-1];  // actual fifo
+  // Flit storage and FIFO position tracking.
+  reg [FIFO_DEPTH : 0] fifo_write_ptr;
 
-  reg     [FIFO_DEPTH : 0] last_flits;
+  // Packet boundary flags for the buffered flits.
+  reg [FIFO_DEPTH : 0] last_flits;
 
-  wire                     full_packet;
-  wire                     pop;
-  wire                     push;
+  // Packet availability and FIFO transfer controls.
+  wire full_packet;
+  wire pop;
+  wire push;
 
-  wire    [           1:0] in_flit_type;
+  // Incoming flit and acceptance handshake.
+  wire [1:0] in_flit_type;
 
-  wire                     in_is_last;
+  // Set for a final flit or a single-flit packet.
+  wire in_is_last;
 
-  reg     [FIFO_DEPTH-1:0] valid_flits;
+  // Occupancy flags for the packet buffer.
+  reg [FIFO_DEPTH-1:0] valid_flits;
 
-  reg     [SIZE_WIDTH-1:0] k;
-  reg     [SIZE_WIDTH-1:0] s;
-  reg                      found;
+  // Packet length search state.
+  reg [SIZE_WIDTH-1:0] k;
+  reg [SIZE_WIDTH-1:0] s;
+  reg                  found;
 
-  integer                  i;
+  // Loop indices for the local data path.
+  integer i;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -100,9 +116,10 @@ module peripheral_dma_packet_buffer #(
 
   assign in_flit_type = in_flit[FLIT_WIDTH-1:FLIT_WIDTH-2];
 
-  assign in_is_last   = (in_flit_type == FLIT_TYPE_LAST) || (in_flit_type == FLIT_TYPE_SINGLE);
+  assign in_is_last = (in_flit_type == FLIT_TYPE_LAST) || (in_flit_type == FLIT_TYPE_SINGLE);
 
-  always @(*) begin : valid_flits_comb
+  // Derive occupied FIFO slots from the one-hot write pointer.
+  always @(*) begin : p_valid_flits_comb
     // Set first element
     valid_flits[FIFO_DEPTH-1] = fifo_write_ptr[FIFO_DEPTH];
     for (i = FIFO_DEPTH - 2; i >= 0; i = i - 1) begin
@@ -112,15 +129,16 @@ module peripheral_dma_packet_buffer #(
 
   assign full_packet = |(last_flits[FIFO_DEPTH-1:0] & valid_flits);
 
-  assign pop         = out_valid & out_ready;
-  assign push        = in_valid & in_ready;
+  assign pop  = out_valid & out_ready;
+  assign push = in_valid & in_ready;
 
-  assign out_flit    = fifo_data[0];
-  assign out_valid   = full_packet;
+  assign out_flit  = fifo_data[0];
+  assign out_valid = full_packet;
 
-  assign in_ready    = !fifo_write_ptr[FIFO_DEPTH];
+  assign in_ready = !fifo_write_ptr[FIFO_DEPTH];
 
-  always @(*) begin : findfirstlast
+  // Locate the first packet boundary and report its size.
+  always @(*) begin : p_find_last_flit
     s     = 0;
     found = 0;
     for (k = 0; k < FIFO_DEPTH; k = k + 1) begin
@@ -132,7 +150,8 @@ module peripheral_dma_packet_buffer #(
     out_size = s;
   end
 
-  always @(posedge clk) begin
+  // Adjust FIFO occupancy for simultaneous push and pop requests.
+  always @(posedge clk) begin : p_update_write_pointer
     if (rst) begin
       fifo_write_ptr <= {{FIFO_DEPTH{1'b0}}, 1'b1};
     end else if (push & !pop) begin
@@ -142,10 +161,11 @@ module peripheral_dma_packet_buffer #(
     end
   end
 
-  always @(posedge clk) begin : shift_register
+  // Shift flit data and packet boundary flags together.
+  always @(posedge clk) begin : p_shift_register
     if (rst) begin
       last_flits <= {FIFO_DEPTH + 1{1'b0}};
-    end else begin : shift
+    end else begin : blk_shift
       for (i = 0; i < FIFO_DEPTH - 1; i = i + 1) begin
         if (pop) begin
           if (push & fifo_write_ptr[i+1]) begin

@@ -38,26 +38,52 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
 import peripheral_axi4_pkg::*;
 `include "peripheral_model.sv"
 
+// Generate the bus clock and connect the test interface to the design under test.
 module peripheral_testbench;
+  // Clock for bus transactions.
   bit aclk;
-  always #5 aclk = ~aclk;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    aclk = ~aclk;
+  end
 
-  peripheral_design_if vif (aclk);
-  peripheral_design dut (
-    .aclk(vif.aclk), .aresetn(vif.aresetn), .awaddr(vif.awaddr), .awprot(vif.awprot), .awvalid(vif.awvalid), .awready(vif.awready),
-    .wdata(vif.wdata), .wstrb(vif.wstrb), .wvalid(vif.wvalid), .wready(vif.wready), .bresp(vif.bresp), .bvalid(vif.bvalid), .bready(vif.bready),
-    .araddr(vif.araddr), .arprot(vif.arprot), .arvalid(vif.arvalid), .arready(vif.arready), .rdata(vif.rdata), .rresp(vif.rresp), .rvalid(vif.rvalid), .rready(vif.rready)
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (aclk);
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_design u_dut (
+    .aclk   (u_bus.aclk),
+    .aresetn(u_bus.aresetn),
+    .awaddr (u_bus.awaddr),
+    .awprot (u_bus.awprot),
+    .awvalid(u_bus.awvalid),
+    .awready(u_bus.awready),
+    .wdata  (u_bus.wdata),
+    .wstrb  (u_bus.wstrb),
+    .wvalid (u_bus.wvalid),
+    .wready (u_bus.wready),
+    .bresp  (u_bus.bresp),
+    .bvalid (u_bus.bvalid),
+    .bready (u_bus.bready),
+    .araddr (u_bus.araddr),
+    .arprot (u_bus.arprot),
+    .arvalid(u_bus.arvalid),
+    .arready(u_bus.arready),
+    .rdata  (u_bus.rdata),
+    .rresp  (u_bus.rresp),
+    .rvalid (u_bus.rvalid),
+    .rready (u_bus.rready)
   );
 
-  initial begin
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
-    vif.run();
+    u_bus.run();
     $finish;
   end
 endmodule

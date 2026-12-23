@@ -38,27 +38,45 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-`timescale 1ns/1ps
+`timescale 1ns / 1ps
 
 `include "uvm_macros.svh"
 import uvm_pkg::*;
 import peripheral_wb_pkg::*;
 `include "peripheral_model.sv"
 
+// Publish the virtual interface and start the UVM test with a free-running clock.
 module peripheral_uvm_testbench;
+  // Clock for the transfer interface.
   bit wb_clk_i;
-  always #5 wb_clk_i = ~wb_clk_i;
+  // Toggle the bus clock every five time units.
+  always #5 begin : p_clock
+    wb_clk_i = ~wb_clk_i;
+  end
 
-  peripheral_design_if vif (wb_clk_i);
-  peripheral_design dut (
-    .wb_clk_i(vif.wb_clk_i), .wb_rst_i(vif.wb_rst_i), .wb_adr_i(vif.wb_adr_i), .wb_dat_i(vif.wb_dat_i),
-    .wb_sel_i(vif.wb_sel_i), .wb_we_i(vif.wb_we_i), .wb_cyc_i(vif.wb_cyc_i), .wb_stb_i(vif.wb_stb_i),
-    .wb_cti_i(vif.wb_cti_i), .wb_bte_i(vif.wb_bte_i), .wb_dat_o(vif.wb_dat_o), .wb_ack_o(vif.wb_ack_o),
-    .wb_err_o(vif.wb_err_o), .wb_rty_o(vif.wb_rty_o)
+  // Share the clocked bus interface with the test components.
+  peripheral_design_if u_bus (wb_clk_i);
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_design u_dut (
+    .wb_clk_i(u_bus.wb_clk_i),
+    .wb_rst_i(u_bus.wb_rst_i),
+    .wb_adr_i(u_bus.wb_adr_i),
+    .wb_dat_i(u_bus.wb_dat_i),
+    .wb_sel_i(u_bus.wb_sel_i),
+    .wb_we_i (u_bus.wb_we_i),
+    .wb_cyc_i(u_bus.wb_cyc_i),
+    .wb_stb_i(u_bus.wb_stb_i),
+    .wb_cti_i(u_bus.wb_cti_i),
+    .wb_bte_i(u_bus.wb_bte_i),
+    .wb_dat_o(u_bus.wb_dat_o),
+    .wb_ack_o(u_bus.wb_ack_o),
+    .wb_err_o(u_bus.wb_err_o),
+    .wb_rty_o(u_bus.wb_rty_o)
   );
 
-  initial begin
-    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", vif);
+  // Start the test once the simulation begins.
+  initial begin : p_run_test
+    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", u_bus);
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_uvm_testbench);
     run_test("peripheral_uvm_test");

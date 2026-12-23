@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for bus transactions.
   input logic pclk
 );
+  // Active-low reset and bus control signals.
   logic        presetn;
   logic        psel;
   logic        penable;
@@ -53,6 +56,7 @@ interface peripheral_design_if (
   logic        pready;
   logic        pslverr;
 
+  // Assert reset and initialize the bus controls before the first transaction.
   task automatic reset_bus;
     presetn = 1'b0;
     psel    = 1'b0;
@@ -67,7 +71,12 @@ interface peripheral_design_if (
     @(negedge pclk);
   endtask
 
-  task automatic bus_write(input logic [31:0] addr, input logic [31:0] data, output bit err);
+  // Drive a write transfer and capture its completion status.
+  task automatic bus_write(input logic [31:0] addr,  // Address of the transfer.
+                           input logic [31:0] data,  // Transfer payload.
+                           output bit err  // Error status returned by the bus.
+                             );
+    // Cycle count while waiting for the bus response.
     int cyc;
     @(negedge pclk);
     psel    = 1'b1;
@@ -79,7 +88,7 @@ interface peripheral_design_if (
     @(posedge pclk);
     @(negedge pclk);
     penable = 1'b1;
-    err = 1'b0;
+    err     = 1'b0;
     for (cyc = 0; cyc < 32; cyc++) begin
       @(posedge pclk);
       #1;
@@ -94,7 +103,12 @@ interface peripheral_design_if (
     pwrite  = 1'b0;
   endtask
 
-  task automatic bus_read(input logic [31:0] addr, output logic [31:0] data, output bit err);
+  // Drive a read transfer and capture its returned data and status.
+  task automatic bus_read(input logic [31:0] addr,  // Address of the transfer.
+                          output logic [31:0] data,  // Transfer payload.
+                          output bit err  // Error status returned by the bus.
+                            );
+    // Cycle count while waiting for the bus response.
     int cyc;
     @(negedge pclk);
     psel    = 1'b1;
@@ -106,8 +120,8 @@ interface peripheral_design_if (
     @(posedge pclk);
     @(negedge pclk);
     penable = 1'b1;
-    data = 32'h0;
-    err  = 1'b0;
+    data    = 32'h0;
+    err     = 1'b0;
     for (cyc = 0; cyc < 32; cyc++) begin
       @(posedge pclk);
       #1;
@@ -122,7 +136,12 @@ interface peripheral_design_if (
     penable = 1'b0;
   endtask
 
-  task automatic poll_done(input logic [31:0] addr, output logic [31:0] data, output bit err);
+  // Poll transfer status until completion or the polling limit.
+  task automatic poll_done(input logic [31:0] addr,  // Address of the transfer.
+                           output logic [31:0] data,  // Transfer payload.
+                           output bit err  // Error status returned by the bus.
+                             );
+    // Count of status reads while waiting for completion.
     int poll;
     data = 32'h0;
     err  = 1'b0;

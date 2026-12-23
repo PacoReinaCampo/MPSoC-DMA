@@ -43,16 +43,20 @@
 import peripheral_dma_pkg::*;
 import peripheral_tl_pkg::*;
 
+// Connect the bus request engine to the NoC request and response paths.
 module peripheral_dma_initiator_tl #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
   // parameters
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
@@ -60,6 +64,7 @@ module peripheral_dma_initiator_tl #(
   output [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos,
   input  [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req,
 
+  // Request validity and completion indicators.
   input [TABLE_ENTRIES-1:0] valid,
 
   // Control write (status) interface
@@ -67,10 +72,12 @@ module peripheral_dma_initiator_tl #(
   output                              ctrl_done_en,
 
   // NOC-Interface
+  // Outgoing NoC flit and ready/valid handshake.
   output [FLIT_WIDTH-1:0] noc_out_flit,
   output                  noc_out_valid,
   input                   noc_out_ready,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -78,19 +85,20 @@ module peripheral_dma_initiator_tl #(
   // TileLink UL interface for L2R data fetch
   output [           2:0] tl_req_a_opcode,
   output [           2:0] tl_req_a_param,
-  output [   TL_SZW-1:0]  tl_req_a_size,
-  output [  TL_SRCW-1:0]  tl_req_a_source,
+  output [    TL_SZW-1:0] tl_req_a_size,
+  output [   TL_SRCW-1:0] tl_req_a_source,
   output [ADDR_WIDTH-1:0] tl_req_a_address,
-  output [   TL_DBW-1:0]  tl_req_a_mask,
+  output [    TL_DBW-1:0] tl_req_a_mask,
   output [DATA_WIDTH-1:0] tl_req_a_data,
   output                  tl_req_a_corrupt,
   output                  tl_req_a_valid,
   input                   tl_req_a_ready,
 
+  // TileLink response channel for the request engine.
   input  [           2:0] tl_req_d_opcode,
   input  [           2:0] tl_req_d_param,
-  input  [   TL_SZW-1:0]  tl_req_d_size,
-  input  [  TL_SRCW-1:0]  tl_req_d_source,
+  input  [    TL_SZW-1:0] tl_req_d_size,
+  input  [   TL_SRCW-1:0] tl_req_d_source,
   input                   tl_req_d_sink,
   input                   tl_req_d_denied,
   input  [DATA_WIDTH-1:0] tl_req_d_data,
@@ -101,19 +109,20 @@ module peripheral_dma_initiator_tl #(
   // TileLink UL interface for R2L data store
   output [           2:0] tl_res_a_opcode,
   output [           2:0] tl_res_a_param,
-  output [   TL_SZW-1:0]  tl_res_a_size,
-  output [  TL_SRCW-1:0]  tl_res_a_source,
+  output [    TL_SZW-1:0] tl_res_a_size,
+  output [   TL_SRCW-1:0] tl_res_a_source,
   output [ADDR_WIDTH-1:0] tl_res_a_address,
-  output [   TL_DBW-1:0]  tl_res_a_mask,
+  output [    TL_DBW-1:0] tl_res_a_mask,
   output [DATA_WIDTH-1:0] tl_res_a_data,
   output                  tl_res_a_corrupt,
   output                  tl_res_a_valid,
   input                   tl_res_a_ready,
 
+  // TileLink response channel for the response engine.
   input  [           2:0] tl_res_d_opcode,
   input  [           2:0] tl_res_d_param,
-  input  [   TL_SZW-1:0]  tl_res_d_size,
-  input  [  TL_SRCW-1:0]  tl_res_d_source,
+  input  [    TL_SZW-1:0] tl_res_d_size,
+  input  [   TL_SRCW-1:0] tl_res_d_source,
   input                   tl_res_d_sink,
   input                   tl_res_d_denied,
   input  [DATA_WIDTH-1:0] tl_res_d_data,
@@ -126,22 +135,24 @@ module peripheral_dma_initiator_tl #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire [           DATA_WIDTH-1:0] req_data;
-  wire                             req_data_ready;
-  wire                             req_data_valid;
-  wire                             req_is_l2r;
-  wire [           ADDR_WIDTH-1:0] req_laddr;
+  // Local read data and transfer controls for the packet generator.
+  wire [             DATA_WIDTH-1:0] req_data;
+  wire                               req_data_ready;
+  wire                               req_data_valid;
+  wire                               req_is_l2r;
+  wire [             ADDR_WIDTH-1:0] req_laddr;
   wire [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size;
-  wire                             req_start;
+  wire                               req_start;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Connect the dma initiator req tl interface.
   peripheral_dma_initiator_req_tl #(
     .ADDR_WIDTH(ADDR_WIDTH),
     .DATA_WIDTH(DATA_WIDTH)
-  ) dma_initiator_req_tl (
+  ) u_dma_initiator_req_tl (
     .clk(clk),
     .rst(rst),
 
@@ -176,6 +187,7 @@ module peripheral_dma_initiator_tl #(
     .req_data_ready(req_data_ready)
   );
 
+  // Connect the dma initiator nocreq interface.
   peripheral_dma_initiator_nocreq #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -183,7 +195,7 @@ module peripheral_dma_initiator_tl #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocreq (
+  ) u_dma_initiator_nocreq (
     .clk(clk),
     .rst(rst),
 
@@ -208,13 +220,14 @@ module peripheral_dma_initiator_tl #(
     .req_data      (req_data[DATA_WIDTH-1:0])
   );
 
+  // Connect the dma initiator nocres tl interface.
   peripheral_dma_initiator_nocres_tl #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocres_tl (
+  ) u_dma_initiator_nocres_tl (
     .clk(clk),
     .rst(rst),
 

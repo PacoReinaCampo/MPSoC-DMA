@@ -38,6 +38,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the bus pins for the slave model. This shell contains no transfer logic.
 module peripheral_bfm_slave_wb (
 
   // Global Signals

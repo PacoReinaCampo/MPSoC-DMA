@@ -40,20 +40,28 @@
 
 import peripheral_dma_pkg::*;
 
+// Multiplex packed results from the arbiter, packet buffer, request table and NoC initiator.
 module peripheral_dma_vector_design (
+  // Clock and reset for synchronous transfers.
   input  wire        clk,
   input  wire        rst,
   input  wire [ 2:0] unit_id,
   input  wire [95:0] stimulus,
   output wire [95:0] response
 );
-  wire [95:0] answers [0:3];
+  // Packed 96-bit response for each unit in the vector suite.
+  wire [95:0] answers[0:3];
   assign response = answers[unit_id[1:0]];
 
-  if (1) begin : unit_0
+  // Pack the arbiter response into the corresponding vector slot.
+  if (1) begin : gen_arbiter
+    // One-hot grant returned by the arbiter under test.
     wire [3:0] nxt_gnt;
     assign answers[0] = {92'b0, nxt_gnt};
-    peripheral_arbiter_rr #(.N(4)) dut (
+    // Connect the design under test to the stimulus and response paths.
+    peripheral_arbiter_rr #(
+      .N(4)
+    ) u_dut (
       .req    (stimulus[3:0]),
       .en     (stimulus[4]),
       .gnt    (stimulus[11:8]),
@@ -61,18 +69,21 @@ module peripheral_dma_vector_design (
     );
   end
 
-  if (1) begin : unit_1
+  // Pack the packet buffer response into the corresponding vector slot.
+  if (1) begin : gen_packet_buffer
+    // Buffered flit and downstream handshake.
     wire [33:0] out_flit;
     wire        out_valid;
     wire        in_ready;
     wire [ 4:0] out_size;
     assign answers[1] = {55'b0, out_size, in_ready, out_valid, out_flit};
+    // Connect the design under test to the stimulus and response paths.
     peripheral_dma_packet_buffer #(
       .DATA_WIDTH(32),
       .FLIT_WIDTH(34),
       .FIFO_DEPTH(16),
       .SIZE_WIDTH(5)
-    ) dut (
+    ) u_dut (
       .clk      (clk),
       .rst      (rst),
       .in_flit  (stimulus[33:0]),
@@ -85,12 +96,14 @@ module peripheral_dma_vector_design (
     );
   end
 
-  if (1) begin : unit_2
+  // Pack the request table response into the corresponding vector slot.
+  if (1) begin : gen_request_table
+    // Request table update fields and write controls.
     wire [DMA_REQUEST_WIDTH-1:0] if_write_req;
     wire [DMA_REQUEST_WIDTH-1:0] ctrl_read_req;
-    wire [3:0] valid;
-    wire [3:0] done;
-    wire [3:0] irq;
+    wire [                  3:0] valid;
+    wire [                  3:0] done;
+    wire [                  3:0] irq;
 
     assign if_write_req = {1'b0, stimulus[31:0], stimulus[31:0], stimulus[4:0], stimulus[31:0], stimulus[0]};
     assign answers[2] = {
@@ -103,11 +116,12 @@ module peripheral_dma_vector_design (
       ctrl_read_req[DMA_REQFIELD_SIZE_MSB:DMA_REQFIELD_SIZE_LSB],
       ctrl_read_req[DMA_REQFIELD_RADDR_MSB:DMA_REQFIELD_RADDR_LSB]
     };
+    // Connect the design under test to the stimulus and response paths.
     peripheral_dma_request_table #(
       .TABLE_ENTRIES         (4),
       .TABLE_ENTRIES_PTRWIDTH(2),
       .GENERATE_INTERRUPT    (1)
-    ) dut (
+    ) u_dut (
       .clk            (clk),
       .rst            (rst),
       .if_write_req   (if_write_req),
@@ -128,28 +142,24 @@ module peripheral_dma_vector_design (
     );
   end
 
-  if (1) begin : unit_3
-    wire [FLIT_WIDTH-1:0]             noc_out_flit;
-    wire                              noc_out_valid;
-    wire [1:0]                        ctrl_read_pos;
-    wire                              req_start;
-    wire [31:0]                       req_laddr;
-    wire                              req_data_ready;
-    wire                              req_is_l2r;
+  // Pack the noc request response into the corresponding vector slot.
+  if (1) begin : gen_noc_request
+    // Outgoing NoC flit and ready/valid handshake.
+    wire [             FLIT_WIDTH-1:0] noc_out_flit;
+    wire                               noc_out_valid;
+    wire [                        1:0] ctrl_read_pos;
+    wire                               req_start;
+    wire [                       31:0] req_laddr;
+    wire                               req_data_ready;
+    wire                               req_is_l2r;
     wire [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size;
-    wire [DMA_REQUEST_WIDTH-1:0]      ctrl_read_req;
+    wire [      DMA_REQUEST_WIDTH-1:0] ctrl_read_req;
 
     assign ctrl_read_req = {1'b0, 32'h0000_0100, 32'h0000_0002, 5'd1, 32'h0000_0200, stimulus[41]};
     assign answers[3] = {
-      26'b0,
-      req_size,
-      req_data_ready,
-      req_is_l2r,
-      req_start,
-      ctrl_read_pos,
-      noc_out_valid,
-      noc_out_flit
+      26'b0, req_size, req_data_ready, req_is_l2r, req_start, ctrl_read_pos, noc_out_valid, noc_out_flit
     };
+    // Connect the design under test to the stimulus and response paths.
     peripheral_dma_initiator_nocreq #(
       .ADDR_WIDTH            (32),
       .DATA_WIDTH            (32),
@@ -157,7 +167,7 @@ module peripheral_dma_vector_design (
       .TABLE_ENTRIES_PTRWIDTH(2),
       .TILEID                (0),
       .NOC_PACKET_SIZE       (16)
-    ) dut (
+    ) u_dut (
       .clk           (clk),
       .rst           (rst),
       .noc_out_flit  (noc_out_flit),

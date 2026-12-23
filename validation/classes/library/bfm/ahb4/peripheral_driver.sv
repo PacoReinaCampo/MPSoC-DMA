@@ -38,16 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply transactions to the test interface and collect the resulting responses.
 class peripheral_driver;
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(mailbox #(peripheral_transaction) generator_to_driver, virtual peripheral_design_if vif);
+  // Initialize the driver instance.
+  function new(mailbox#(peripheral_transaction) generator_to_driver,  // Stimulus mailbox for the driver.
+               virtual peripheral_design_if vif  // Virtual interface to the design under test.
+                 );
     this.generator_to_driver = generator_to_driver;
-    this.vif = vif;
+    this.vif                 = vif;
   endfunction
 
+  // Drive each transaction on the bus interface.
   task run();
+    // Transaction used for this step of the test.
     peripheral_transaction tr;
     forever begin
       generator_to_driver.get(tr);
@@ -57,8 +64,7 @@ class peripheral_driver;
       vif.haddr  = tr.addr;
       vif.htrans = HTRANS_NONSEQ;
       vif.hwrite = tr.is_write;
-      vif.hsize  = (tr.strb == 4'b0001) ? HSIZE_BYTE :
-                   (tr.strb == 4'b0011) ? HSIZE_HWORD : HSIZE_WORD;
+      vif.hsize  = (tr.strb == 4'b0001) ? HSIZE_BYTE : (tr.strb == 4'b0011) ? HSIZE_HWORD : HSIZE_WORD;
       vif.hready = vif.hreadyout;
       @(posedge vif.hclk);
 

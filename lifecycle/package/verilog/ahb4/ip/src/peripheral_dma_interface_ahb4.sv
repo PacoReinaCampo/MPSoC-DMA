@@ -42,18 +42,24 @@
 import peripheral_dma_pkg::*;
 import peripheral_ahb4_pkg::*;
 
+// Translate configuration bus accesses into masked request writes and status reads.
 module peripheral_dma_interface_ahb4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = 2,
 
+  // Tile identifier used for packet routing.
   parameter TILEID = 0
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // AHB address, write data and transfer controls for the configuration port.
   input                  ahb4_if_hsel,
   input [ADDR_WIDTH-1:0] ahb4_if_haddr,
   input [DATA_WIDTH-1:0] ahb4_if_hwdata,
@@ -64,10 +70,12 @@ module peripheral_dma_interface_ahb4 #(
   input [           1:0] ahb4_if_htrans,
   input                  ahb4_if_hmastlock,
 
+  // AHB read data, completion and response status for the configuration port.
   output reg [DATA_WIDTH-1:0] ahb4_if_hrdata,
   output                      ahb4_if_hready,
   output                      ahb4_if_hresp,
 
+  // Request table update fields and write controls.
   output [DMA_REQUEST_WIDTH     -1:0] if_write_req,
   output [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos,
   output [DMA_REQMASK_WIDTH     -1:0] if_write_select,
@@ -79,6 +87,7 @@ module peripheral_dma_interface_ahb4 #(
   output                              if_valid_en,
   output                              if_validrd_en,
 
+  // Flags for completed requests.
   input [TABLE_ENTRIES-1:0] done
 );
 
@@ -91,6 +100,7 @@ module peripheral_dma_interface_ahb4 #(
   reg [ADDR_WIDTH-1:0] haddr_r;
   reg                  hwrite_r;
 
+  // Elaboration index for the replicated logic.
   genvar i;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -98,7 +108,7 @@ module peripheral_dma_interface_ahb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Capture AHB-Lite address phase when HSEL & HTRANS is NONSEQ/SEQ
-  always @(posedge clk) begin
+  always @(posedge clk) begin : p_capture_access
     if (rst) begin
       hvalid_r <= 1'b0;
       haddr_r  <= {ADDR_WIDTH{1'b0}};
@@ -114,17 +124,24 @@ module peripheral_dma_interface_ahb4 #(
   assign ahb4_if_hresp  = HRESP_OKAY;
 
   // Data phase execution
-  assign if_write_req   = {ahb4_if_hwdata[DMA_REQFIELD_LADDR_WIDTH-1:0], ahb4_if_hwdata[DMA_REQFIELD_SIZE_WIDTH-1:0], ahb4_if_hwdata[DMA_REQFIELD_RTILE_WIDTH-1:0], ahb4_if_hwdata[DMA_REQFIELD_RADDR_WIDTH-1:0], ahb4_if_hwdata[0]};
+  assign if_write_req = {
+    ahb4_if_hwdata[DMA_REQFIELD_LADDR_WIDTH-1:0],
+    ahb4_if_hwdata[DMA_REQFIELD_SIZE_WIDTH-1:0],
+    ahb4_if_hwdata[DMA_REQFIELD_RTILE_WIDTH-1:0],
+    ahb4_if_hwdata[DMA_REQFIELD_RADDR_WIDTH-1:0],
+    ahb4_if_hwdata[0]
+  };
 
-  assign if_write_pos   = haddr_r[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
-  assign if_write_en    = hvalid_r & hwrite_r;
+  assign if_write_pos = haddr_r[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
+  assign if_write_en  = hvalid_r & hwrite_r;
 
-  assign if_valid_pos   = haddr_r[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
-  assign if_valid_en    = hvalid_r & (haddr_r[4:0] == 5'h14) & hwrite_r;
-  assign if_validrd_en  = hvalid_r & (haddr_r[4:0] == 5'h14) & ~hwrite_r;
-  assign if_valid_set   = hwrite_r | (~hwrite_r & ~done[if_valid_pos]);
+  assign if_valid_pos  = haddr_r[TABLE_ENTRIES_PTRWIDTH+4:5];  // ptrwidth MUST be <= 7 (=128 entries)
+  assign if_valid_en   = hvalid_r & (haddr_r[4:0] == 5'h14) & hwrite_r;
+  assign if_validrd_en = hvalid_r & (haddr_r[4:0] == 5'h14) & ~hwrite_r;
+  assign if_valid_set  = hwrite_r | (~hwrite_r & ~done[if_valid_pos]);
 
-  always @(*) begin
+  // Select the status returned by a configuration read.
+  always @(*) begin : p_read_status
     ahb4_if_hrdata = {DATA_WIDTH{1'b0}};
     if (hvalid_r && !hwrite_r && (haddr_r[4:0] == 5'h14)) begin
       ahb4_if_hrdata = {{(DATA_WIDTH - 1) {1'b0}}, done[if_valid_pos]};
@@ -133,6 +150,7 @@ module peripheral_dma_interface_ahb4 #(
 
   // This assumes, that mask and address match
   generate
+    // Decode the write mask one descriptor field at a time.
     for (i = 0; i < DMA_REQMASK_WIDTH; i = i + 1) begin : gen_write_select
       assign if_write_select[i] = (haddr_r[4:2] == i);
     end

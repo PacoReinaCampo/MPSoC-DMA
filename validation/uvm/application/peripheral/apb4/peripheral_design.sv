@@ -40,7 +40,9 @@
 
 import peripheral_apb4_pkg::*;
 
+// Expose the two-tile DMA test wrapper on the configuration bus.
 module peripheral_design (
+  // Bus clock and active-low reset.
   input  logic        pclk,
   input  logic        presetn,
   input  logic        psel,
@@ -54,9 +56,19 @@ module peripheral_design (
   output logic        pready,
   output logic        pslverr
 );
-  peripheral_dma_dut dut (
-    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .paddr(paddr),
-    .pwrite(pwrite), .pwdata(pwdata), .pstrb(pstrb), .pprot(pprot),
-    .prdata(prdata), .pready(pready), .pslverr(pslverr)
+  // Connect the design under test to the stimulus and response paths.
+  peripheral_dma_dut u_dut (
+    .pclk   (pclk),
+    .presetn(presetn),
+    .psel   (psel),
+    .penable(penable),
+    .paddr  (paddr),
+    .pwrite (pwrite),
+    .pwdata (pwdata),
+    .pstrb  (pstrb),
+    .pprot  (pprot),
+    .prdata (prdata),
+    .pready (pready),
+    .pslverr(pslverr)
   );
 endmodule

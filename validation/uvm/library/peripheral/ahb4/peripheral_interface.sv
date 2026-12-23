@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for bus transactions.
   input logic hclk
 );
+  // Active-low reset and bus control signals.
   logic        hresetn;
   logic        hsel;
   logic [31:0] haddr;
@@ -55,6 +58,7 @@ interface peripheral_design_if (
   logic        hready;
   logic        hresp;
 
+  // Assert reset and initialize the bus controls before the first transaction.
   task automatic reset_bus;
     hresetn   = 1'b0;
     hsel      = 1'b0;
@@ -71,7 +75,11 @@ interface peripheral_design_if (
     @(negedge hclk);
   endtask
 
-  task automatic bus_write(input logic [31:0] addr, input logic [31:0] data, output bit err);
+  // Drive a write transfer and capture its completion status.
+  task automatic bus_write(input logic [31:0] addr,  // Address of the transfer.
+                           input logic [31:0] data,  // Transfer payload.
+                           output bit err  // Error status returned by the bus.
+                             );
     @(negedge hclk);
     hsel   = 1'b1;
     haddr  = addr;
@@ -89,7 +97,11 @@ interface peripheral_design_if (
     hwrite = 1'b0;
   endtask
 
-  task automatic bus_read(input logic [31:0] addr, output logic [31:0] data, output bit err);
+  // Drive a read transfer and capture its returned data and status.
+  task automatic bus_read(input logic [31:0] addr,  // Address of the transfer.
+                          output logic [31:0] data,  // Transfer payload.
+                          output bit err  // Error status returned by the bus.
+                            );
     @(negedge hclk);
     hsel   = 1'b1;
     haddr  = addr;
@@ -105,7 +117,12 @@ interface peripheral_design_if (
     err  = hresp;
   endtask
 
-  task automatic poll_done(input logic [31:0] addr, output logic [31:0] data, output bit err);
+  // Poll transfer status until completion or the polling limit.
+  task automatic poll_done(input logic [31:0] addr,  // Address of the transfer.
+                           output logic [31:0] data,  // Transfer payload.
+                           output bit err  // Error status returned by the bus.
+                             );
+    // Count of status reads while waiting for completion.
     int poll;
     data = 32'h0;
     err  = 1'b0;

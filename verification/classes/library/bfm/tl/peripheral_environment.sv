@@ -38,28 +38,35 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Connect the transaction agent to its scoreboard.
 class peripheral_environment;
-  peripheral_agent      agent;
-  peripheral_scoreboard scoreboard;
+  // Verification components and their connections.
+  peripheral_agent                  agent;
+  peripheral_scoreboard             scoreboard;
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(virtual peripheral_design_if vif);
+  // Initialize the environment instance.
+  function new(
+  // Virtual interface for access to the test signals.
+               virtual peripheral_design_if vif);
     monitor_to_scoreboard = new();
-    agent      = new(vif, monitor_to_scoreboard);
-    scoreboard = new(monitor_to_scoreboard);
+    agent                 = new(vif, monitor_to_scoreboard);
+    scoreboard            = new(monitor_to_scoreboard);
   endfunction
 
+  // Start the agent and scoreboard for the test.
   task run();
+    // Number of transactions required before the check can complete.
     int expected_total;
     expected_total = 2 * agent.generator.count + 1;
-    fork
+    // Run the verification workers concurrently.
+    fork : blk_run_components
       agent.run();
       scoreboard.run();
     join_none
 
     wait (scoreboard.compare_cnt == expected_total);
-    if (scoreboard.errors != 0)
-      $fatal(1, "Peripheral classes TL FAILED (%0d errors)", scoreboard.errors);
+    if (scoreboard.errors != 0) $fatal(1, "Peripheral classes TL FAILED (%0d errors)", scoreboard.errors);
     $display("Peripheral classes TL template PASS (%0d transactions)", scoreboard.compare_cnt);
     $finish;
   endtask

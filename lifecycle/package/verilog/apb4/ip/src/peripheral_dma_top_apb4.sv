@@ -42,35 +42,44 @@
 
 import peripheral_dma_pkg::*;
 
+// Connect request tracking, initiator and target logic to the shared local bus.
 module peripheral_dma_top_apb4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16,
   parameter GENERATE_INTERRUPT     = 1
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // NoC request flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_req_flit,
   input                   noc_in_req_valid,
   output                  noc_in_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   input  [FLIT_WIDTH-1:0] noc_in_res_flit,
   input                   noc_in_res_valid,
   output                  noc_in_res_ready,
 
+  // NoC request flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_req_flit,
   output                  noc_out_req_valid,
   input                   noc_out_req_ready,
 
+  // NoC response flits and ready/valid flow control.
   output [FLIT_WIDTH-1:0] noc_out_res_flit,
   output                  noc_out_res_valid,
   input                   noc_out_res_ready,
 
+  // APB peripheral address and access controls for the configuration port.
   input                  apb4_if_psel,
   input                  apb4_if_penable,
   input [ADDR_WIDTH-1:0] apb4_if_paddr,
@@ -79,10 +88,12 @@ module peripheral_dma_top_apb4 #(
   input [           3:0] apb4_if_pstrb,
   input [           2:0] apb4_if_pprot,
 
+  // APB read data, completion and error signals for the configuration port.
   output [DATA_WIDTH-1:0] apb4_if_prdata,
   output                  apb4_if_pready,
   output                  apb4_if_pslverr,
 
+  // APB peripheral address and access controls for the bus.
   output reg                  apb4_psel,
   output reg                  apb4_penable,
   output reg [ADDR_WIDTH-1:0] apb4_paddr,
@@ -91,10 +102,12 @@ module peripheral_dma_top_apb4 #(
   output reg [           3:0] apb4_pstrb,
   output reg [           2:0] apb4_pprot,
 
+  // APB read data, completion and error signals for the bus.
   input [DATA_WIDTH-1:0] apb4_prdata,
   input                  apb4_pready,
   input                  apb4_pslverr,
 
+  // Completion interrupt outputs.
   output [TABLE_ENTRIES-1:0] irq
 );
 
@@ -102,76 +115,86 @@ module peripheral_dma_top_apb4 #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam apb4_arb_req    = 2'b00;
-  localparam apb4_arb_res    = 2'b01;
-  localparam apb4_arb_target = 2'b10;
+  // State encodings for shared bus arbitration.
+  localparam STATE_APB4_ARB_REQ = 2'b00;
+  localparam STATE_APB4_ARB_RES = 2'b01;
+  localparam STATE_APB4_ARB_TARGET = 2'b10;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire                              apb4_req_psel;
-  wire                              apb4_req_penable;
-  wire [            ADDR_WIDTH-1:0] apb4_req_paddr;
-  wire                              apb4_req_pwrite;
-  wire [            DATA_WIDTH-1:0] apb4_req_pwdata;
-  wire [                       3:0] apb4_req_pstrb;
-  wire [                       2:0] apb4_req_pprot;
+  // APB peripheral address and access controls for the request engine.
+  wire                  apb4_req_psel;
+  wire                  apb4_req_penable;
+  wire [ADDR_WIDTH-1:0] apb4_req_paddr;
+  wire                  apb4_req_pwrite;
+  wire [DATA_WIDTH-1:0] apb4_req_pwdata;
+  wire [           3:0] apb4_req_pstrb;
+  wire [           2:0] apb4_req_pprot;
 
-  reg  [            DATA_WIDTH-1:0] apb4_req_prdata;
-  reg                               apb4_req_pready;
-  reg                               apb4_req_pslverr;
+  // APB read data, completion and error signals for the request engine.
+  reg [DATA_WIDTH-1:0] apb4_req_prdata;
+  reg                  apb4_req_pready;
+  reg                  apb4_req_pslverr;
 
-  wire                              apb4_res_psel;
-  wire                              apb4_res_penable;
-  wire [            ADDR_WIDTH-1:0] apb4_res_paddr;
-  wire                              apb4_res_pwrite;
-  wire [            DATA_WIDTH-1:0] apb4_res_pwdata;
-  wire [                       3:0] apb4_res_pstrb;
-  wire [                       2:0] apb4_res_pprot;
+  // APB peripheral address and access controls for the response engine.
+  wire                  apb4_res_psel;
+  wire                  apb4_res_penable;
+  wire [ADDR_WIDTH-1:0] apb4_res_paddr;
+  wire                  apb4_res_pwrite;
+  wire [DATA_WIDTH-1:0] apb4_res_pwdata;
+  wire [           3:0] apb4_res_pstrb;
+  wire [           2:0] apb4_res_pprot;
 
-  reg  [            DATA_WIDTH-1:0] apb4_res_prdata;
-  reg                               apb4_res_pready;
-  reg                               apb4_res_pslverr;
+  // APB read data, completion and error signals for the response engine.
+  reg [DATA_WIDTH-1:0] apb4_res_prdata;
+  reg                  apb4_res_pready;
+  reg                  apb4_res_pslverr;
 
-  wire                              apb4_target_psel;
-  wire                              apb4_target_penable;
-  wire [            ADDR_WIDTH-1:0] apb4_target_paddr;
-  wire                              apb4_target_pwrite;
-  wire [            DATA_WIDTH-1:0] apb4_target_pwdata;
-  wire [                       3:0] apb4_target_pstrb;
-  wire [                       2:0] apb4_target_pprot;
+  // APB peripheral address and access controls for the target engine.
+  wire                  apb4_target_psel;
+  wire                  apb4_target_penable;
+  wire [ADDR_WIDTH-1:0] apb4_target_paddr;
+  wire                  apb4_target_pwrite;
+  wire [DATA_WIDTH-1:0] apb4_target_pwdata;
+  wire [           3:0] apb4_target_pstrb;
+  wire [           2:0] apb4_target_pprot;
 
-  reg  [            DATA_WIDTH-1:0] apb4_target_prdata;
-  reg                               apb4_target_pready;
-  reg                               apb4_target_pslverr;
+  // APB read data, completion and error signals for the target engine.
+  reg [DATA_WIDTH-1:0] apb4_target_prdata;
+  reg                  apb4_target_pready;
+  reg                  apb4_target_pslverr;
 
   // Beginning of automatic wires (for undeclared instantiated-module outputs)
-  wire                              ctrl_done_en;     // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;    // From ctrl_initiator
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;    // From ctrl_initiator
-  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;    // From request_table
-  wire [TABLE_ENTRIES         -1:0] done;             // From request_table
-  wire                              if_valid_en;      // From apb4 interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;     // From apb4 interface
-  wire                              if_valid_set;     // From apb4 interface
-  wire                              if_validrd_en;    // From apb4 interface
-  wire                              if_write_en;      // From apb4 interface
-  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;     // From apb4 interface
-  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;     // From apb4 interface
+  wire                              ctrl_done_en;  // From ctrl_initiator
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos;  // From ctrl_initiator
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos;  // From ctrl_initiator
+  wire [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req;  // From request_table
+  wire [TABLE_ENTRIES         -1:0] done;  // From request_table
+  wire                              if_valid_en;  // From apb4 interface
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos;  // From apb4 interface
+  wire                              if_valid_set;  // From apb4 interface
+  wire                              if_validrd_en;  // From apb4 interface
+  wire                              if_write_en;  // From apb4 interface
+  wire [TABLE_ENTRIES_PTRWIDTH-1:0] if_write_pos;  // From apb4 interface
+  wire [DMA_REQUEST_WIDTH     -1:0] if_write_req;  // From apb4 interface
   wire [DMA_REQMASK_WIDTH     -1:0] if_write_select;  // From apb4 interface
-  wire [TABLE_ENTRIES         -1:0] valid;            // From request_table
+  wire [TABLE_ENTRIES         -1:0] valid;  // From request_table
   // End of automatics
 
+  // Request table read and update addresses.
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_out_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_in_read_pos;
   wire [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_write_pos;
 
-  reg  [                       1:0] apb4_arb;
-  reg  [                       1:0] nxt_apb4_arb;
-  reg                               apb4_bus_setup_done;
+  // Arbitration ownership and transfer activity for the shared bus.
+  reg [1:0] apb4_arb;
+  reg [1:0] nxt_apb4_arb;
+  reg       apb4_bus_setup_done;
 
-  wire                              apb4_arb_active;
+  // Arbitration ownership and transfer activity for the shared bus.
+  wire apb4_arb_active;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -181,13 +204,14 @@ module peripheral_dma_top_apb4 #(
   assign ctrl_in_read_pos  = 0;
   assign ctrl_write_pos    = 0;
 
+  // Connect the dma interface apb4 interface.
   peripheral_dma_interface_apb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID)
-  ) dma_interface_apb4 (
+  ) u_dma_interface_apb4 (
     .clk(clk),
     .rst(rst),
 
@@ -216,11 +240,12 @@ module peripheral_dma_top_apb4 #(
     .done(done[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma request table interface.
   peripheral_dma_request_table #(
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .GENERATE_INTERRUPT    (GENERATE_INTERRUPT)
-  ) dma_request_table (
+  ) u_dma_request_table (
     .clk(clk),
     .rst(rst),
 
@@ -246,6 +271,7 @@ module peripheral_dma_top_apb4 #(
     .irq(irq[TABLE_ENTRIES-1:0])
   );
 
+  // Connect the dma initiator apb4 interface.
   peripheral_dma_initiator_apb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -253,7 +279,7 @@ module peripheral_dma_top_apb4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_apb4 (
+  ) u_dma_initiator_apb4 (
     .clk(clk),
     .rst(rst),
 
@@ -298,6 +324,7 @@ module peripheral_dma_top_apb4 #(
     .apb4_res_pslverr(apb4_res_pslverr)
   );
 
+  // Connect the dma target apb4 interface.
   peripheral_dma_target_apb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -305,7 +332,7 @@ module peripheral_dma_top_apb4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_target_apb4 (
+  ) u_dma_target_apb4 (
     .clk(clk),
     .rst(rst),
 
@@ -330,9 +357,10 @@ module peripheral_dma_top_apb4 #(
     .apb4_pslverr(apb4_target_pslverr)
   );
 
-  always @(posedge clk) begin
+  // Register ownership of the shared bus.
+  always @(posedge clk) begin : p_register_owner
     if (rst) begin
-      apb4_arb            <= apb4_arb_target;
+      apb4_arb            <= STATE_APB4_ARB_TARGET;
       apb4_bus_setup_done <= 1'b0;
     end else begin
       apb4_arb <= nxt_apb4_arb;
@@ -344,25 +372,28 @@ module peripheral_dma_top_apb4 #(
     end
   end
 
-  assign apb4_arb_active = ((apb4_arb == apb4_arb_req) & apb4_req_psel) | ((apb4_arb == apb4_arb_res) & apb4_res_psel) | ((apb4_arb == apb4_arb_target) & apb4_target_psel);
+  assign apb4_arb_active = ((apb4_arb == STATE_APB4_ARB_REQ) & apb4_req_psel) |
+    ((apb4_arb == STATE_APB4_ARB_RES) & apb4_res_psel) | ((apb4_arb == STATE_APB4_ARB_TARGET) & apb4_target_psel);
 
-  always @(*) begin
+  // Select the next owner among request, response and target traffic.
+  always @(*) begin : p_arbitrate_bus
     if (apb4_arb_active) begin
       nxt_apb4_arb = apb4_arb;
     end else begin
       if (apb4_target_psel) begin
-        nxt_apb4_arb = apb4_arb_target;
+        nxt_apb4_arb = STATE_APB4_ARB_TARGET;
       end else if (apb4_res_psel) begin
-        nxt_apb4_arb = apb4_arb_res;
+        nxt_apb4_arb = STATE_APB4_ARB_RES;
       end else if (apb4_req_psel) begin
-        nxt_apb4_arb = apb4_arb_req;
+        nxt_apb4_arb = STATE_APB4_ARB_REQ;
       end else begin
-        nxt_apb4_arb = apb4_arb_target;
+        nxt_apb4_arb = STATE_APB4_ARB_TARGET;
       end
     end
   end
 
-  always @(*) begin
+  // Route outputs from the selected engine to the shared bus.
+  always @(*) begin : p_route_bus
     apb4_psel           = 1'b0;
     apb4_penable        = 1'b0;
     apb4_paddr          = {ADDR_WIDTH{1'b0}};
@@ -380,7 +411,7 @@ module peripheral_dma_top_apb4 #(
     apb4_target_pslverr = 1'b0;
     apb4_target_prdata  = {DATA_WIDTH{1'b0}};
 
-    if (apb4_arb == apb4_arb_target) begin
+    if (apb4_arb == STATE_APB4_ARB_TARGET) begin
       apb4_psel           = apb4_target_psel;
       apb4_penable        = apb4_target_penable & apb4_bus_setup_done;
       apb4_paddr          = apb4_target_paddr;
@@ -391,7 +422,7 @@ module peripheral_dma_top_apb4 #(
       apb4_target_pready  = apb4_bus_setup_done ? apb4_pready : 1'b0;
       apb4_target_pslverr = apb4_pslverr;
       apb4_target_prdata  = apb4_prdata;
-    end else if (apb4_arb == apb4_arb_res) begin
+    end else if (apb4_arb == STATE_APB4_ARB_RES) begin
       apb4_psel        = apb4_res_psel;
       apb4_penable     = apb4_res_penable & apb4_bus_setup_done;
       apb4_paddr       = apb4_res_paddr;
@@ -402,7 +433,7 @@ module peripheral_dma_top_apb4 #(
       apb4_res_pready  = apb4_bus_setup_done ? apb4_pready : 1'b0;
       apb4_res_pslverr = apb4_pslverr;
       apb4_res_prdata  = apb4_prdata;
-    end else if (apb4_arb == apb4_arb_req) begin
+    end else if (apb4_arb == STATE_APB4_ARB_REQ) begin
       apb4_psel        = apb4_req_psel;
       apb4_penable     = apb4_req_penable & apb4_bus_setup_done;
       apb4_paddr       = apb4_req_paddr;

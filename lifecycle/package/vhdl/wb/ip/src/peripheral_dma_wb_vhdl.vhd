@@ -39,93 +39,99 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
+  use ieee.std_logic_1164.all;
+
+-- Expose the packaged Wishbone DMA peripheral.
 
 entity peripheral_dma_wb_vhdl is
   port (
     -- Common and peripheral signals
-    clk                       : in  std_logic;
-    rst                       : in  std_logic;
-    noc_in_req_flit           : in  std_logic_vector(33 downto 0);
-    noc_in_req_valid          : in  std_logic;
-    noc_in_req_ready          : out std_logic;
-    noc_in_res_flit           : in  std_logic_vector(33 downto 0);
-    noc_in_res_valid          : in  std_logic;
-    noc_in_res_ready          : out std_logic;
-    noc_out_req_flit          : out std_logic_vector(33 downto 0);
-    noc_out_req_valid         : out std_logic;
-    noc_out_req_ready         : in  std_logic;
-    noc_out_res_flit          : out std_logic_vector(33 downto 0);
-    noc_out_res_valid         : out std_logic;
-    noc_out_res_ready         : in  std_logic;
-    irq                       : out std_logic_vector(3 downto 0);
+    clk               : in    std_logic;
+    rst               : in    std_logic;
+    noc_in_req_flit   : in    std_logic_vector(33 downto 0);
+    noc_in_req_valid  : in    std_logic;
+    noc_in_req_ready  : out   std_logic;
+    noc_in_res_flit   : in    std_logic_vector(33 downto 0);
+    noc_in_res_valid  : in    std_logic;
+    noc_in_res_ready  : out   std_logic;
+    noc_out_req_flit  : out   std_logic_vector(33 downto 0);
+    noc_out_req_valid : out   std_logic;
+    noc_out_req_ready : in    std_logic;
+    noc_out_res_flit  : out   std_logic_vector(33 downto 0);
+    noc_out_res_valid : out   std_logic;
+    noc_out_res_ready : in    std_logic;
+    irq               : out   std_logic_vector(3 downto 0);
 
     -- Wishbone master interface
-    m_wb_adr                  : out std_logic_vector(31 downto 0);
-    m_wb_dat_mosi             : out std_logic_vector(31 downto 0);
-    m_wb_cyc                  : out std_logic;
-    m_wb_stb                  : out std_logic;
-    m_wb_sel                  : out std_logic_vector(3 downto 0);
-    m_wb_we                   : out std_logic;
-    m_wb_cab                  : out std_logic;
-    m_wb_cti                  : out std_logic_vector(2 downto 0);
-    m_wb_bte                  : out std_logic_vector(1 downto 0);
-    m_wb_dat_miso             : in  std_logic_vector(31 downto 0);
-    m_wb_ack                  : in  std_logic;
+    m_wb_adr      : out   std_logic_vector(31 downto 0);
+    m_wb_dat_mosi : out   std_logic_vector(31 downto 0);
+    m_wb_cyc      : out   std_logic;
+    m_wb_stb      : out   std_logic;
+    m_wb_sel      : out   std_logic_vector(3 downto 0);
+    m_wb_we       : out   std_logic;
+    m_wb_cab      : out   std_logic;
+    m_wb_cti      : out   std_logic_vector(2 downto 0);
+    m_wb_bte      : out   std_logic_vector(1 downto 0);
+    m_wb_dat_miso : in    std_logic_vector(31 downto 0);
+    m_wb_ack      : in    std_logic;
 
     -- Wishbone slave interface
-    s_wb_adr                  : in  std_logic_vector(31 downto 0);
-    s_wb_dat_mosi             : in  std_logic_vector(31 downto 0);
-    s_wb_cyc                  : in  std_logic;
-    s_wb_stb                  : in  std_logic;
-    s_wb_we                   : in  std_logic;
-    s_wb_dat_miso             : out std_logic_vector(31 downto 0);
-    s_wb_ack                  : out std_logic;
-    s_wb_err                  : out std_logic;
-    s_wb_rty                  : out std_logic
+    s_wb_adr      : in    std_logic_vector(31 downto 0);
+    s_wb_dat_mosi : in    std_logic_vector(31 downto 0);
+    s_wb_cyc      : in    std_logic;
+    s_wb_stb      : in    std_logic;
+    s_wb_we       : in    std_logic;
+    s_wb_dat_miso : out   std_logic_vector(31 downto 0);
+    s_wb_ack      : out   std_logic;
+    s_wb_err      : out   std_logic;
+    s_wb_rty      : out   std_logic
   );
 end entity peripheral_dma_wb_vhdl;
 
+-- Connect the package interface to the DMA core.
+
 architecture rtl of peripheral_dma_wb_vhdl is
+
 begin
 
+  -- Bind the packaged ports to the Wishbone DMA implementation.
   u_peripheral : entity work.peripheral_dma_top_wb
     port map (
-      clk                       => clk,
-      rst                       => rst,
-      noc_in_req_flit           => noc_in_req_flit,
-      noc_in_req_valid          => noc_in_req_valid,
-      noc_in_req_ready          => noc_in_req_ready,
-      noc_in_res_flit           => noc_in_res_flit,
-      noc_in_res_valid          => noc_in_res_valid,
-      noc_in_res_ready          => noc_in_res_ready,
-      noc_out_req_flit          => noc_out_req_flit,
-      noc_out_req_valid         => noc_out_req_valid,
-      noc_out_req_ready         => noc_out_req_ready,
-      noc_out_res_flit          => noc_out_res_flit,
-      noc_out_res_valid         => noc_out_res_valid,
-      noc_out_res_ready         => noc_out_res_ready,
-      wb_if_addr_i              => s_wb_adr,
-      wb_if_dat_i               => s_wb_dat_mosi,
-      wb_if_cyc_i               => s_wb_cyc,
-      wb_if_stb_i               => s_wb_stb,
-      wb_if_we_i                => s_wb_we,
-      wb_if_dat_o               => s_wb_dat_miso,
-      wb_if_ack_o               => s_wb_ack,
-      wb_if_err_o               => s_wb_err,
-      wb_if_rty_o               => s_wb_rty,
-      wb_adr_o                  => m_wb_adr,
-      wb_dat_o                  => m_wb_dat_mosi,
-      wb_cyc_o                  => m_wb_cyc,
-      wb_stb_o                  => m_wb_stb,
-      wb_sel_o                  => m_wb_sel,
-      wb_we_o                   => m_wb_we,
-      wb_cab_o                  => m_wb_cab,
-      wb_cti_o                  => m_wb_cti,
-      wb_bte_o                  => m_wb_bte,
-      wb_dat_i                  => m_wb_dat_miso,
-      wb_ack_i                  => m_wb_ack,
-      irq                       => irq
+      clk               => clk,
+      rst               => rst,
+      noc_in_req_flit   => noc_in_req_flit,
+      noc_in_req_valid  => noc_in_req_valid,
+      noc_in_req_ready  => noc_in_req_ready,
+      noc_in_res_flit   => noc_in_res_flit,
+      noc_in_res_valid  => noc_in_res_valid,
+      noc_in_res_ready  => noc_in_res_ready,
+      noc_out_req_flit  => noc_out_req_flit,
+      noc_out_req_valid => noc_out_req_valid,
+      noc_out_req_ready => noc_out_req_ready,
+      noc_out_res_flit  => noc_out_res_flit,
+      noc_out_res_valid => noc_out_res_valid,
+      noc_out_res_ready => noc_out_res_ready,
+      wb_if_addr_i      => s_wb_adr,
+      wb_if_dat_i       => s_wb_dat_mosi,
+      wb_if_cyc_i       => s_wb_cyc,
+      wb_if_stb_i       => s_wb_stb,
+      wb_if_we_i        => s_wb_we,
+      wb_if_dat_o       => s_wb_dat_miso,
+      wb_if_ack_o       => s_wb_ack,
+      wb_if_err_o       => s_wb_err,
+      wb_if_rty_o       => s_wb_rty,
+      wb_adr_o          => m_wb_adr,
+      wb_dat_o          => m_wb_dat_mosi,
+      wb_cyc_o          => m_wb_cyc,
+      wb_stb_o          => m_wb_stb,
+      wb_sel_o          => m_wb_sel,
+      wb_we_o           => m_wb_we,
+      wb_cab_o          => m_wb_cab,
+      wb_cti_o          => m_wb_cti,
+      wb_bte_o          => m_wb_bte,
+      wb_dat_i          => m_wb_dat_miso,
+      wb_ack_i          => m_wb_ack,
+      irq               => irq
     );
 
 end architecture rtl;

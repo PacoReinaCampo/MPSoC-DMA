@@ -39,73 +39,79 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
+  use ieee.std_logic_1164.all;
+
+-- Expose the packaged BackBone DMA peripheral.
 
 entity peripheral_dma_bb_vhdl is
   port (
     -- Common and peripheral signals
-    clk                       : in  std_logic;
-    rst                       : in  std_logic;
-    noc_in_req_flit           : in  std_logic_vector(33 downto 0);
-    noc_in_req_valid          : in  std_logic;
-    noc_in_req_ready          : out std_logic;
-    noc_in_res_flit           : in  std_logic_vector(33 downto 0);
-    noc_in_res_valid          : in  std_logic;
-    noc_in_res_ready          : out std_logic;
-    noc_out_req_flit          : out std_logic_vector(33 downto 0);
-    noc_out_req_valid         : out std_logic;
-    noc_out_req_ready         : in  std_logic;
-    noc_out_res_flit          : out std_logic_vector(33 downto 0);
-    noc_out_res_valid         : out std_logic;
-    noc_out_res_ready         : in  std_logic;
-    irq                       : out std_logic_vector(3 downto 0);
+    clk               : in    std_logic;
+    rst               : in    std_logic;
+    noc_in_req_flit   : in    std_logic_vector(33 downto 0);
+    noc_in_req_valid  : in    std_logic;
+    noc_in_req_ready  : out   std_logic;
+    noc_in_res_flit   : in    std_logic_vector(33 downto 0);
+    noc_in_res_valid  : in    std_logic;
+    noc_in_res_ready  : out   std_logic;
+    noc_out_req_flit  : out   std_logic_vector(33 downto 0);
+    noc_out_req_valid : out   std_logic;
+    noc_out_req_ready : in    std_logic;
+    noc_out_res_flit  : out   std_logic_vector(33 downto 0);
+    noc_out_res_valid : out   std_logic;
+    noc_out_res_ready : in    std_logic;
+    irq               : out   std_logic_vector(3 downto 0);
 
     -- BB master interface
-    m_bb_addr                 : out std_logic_vector(31 downto 0);
-    m_bb_din                  : out std_logic_vector(31 downto 0);
-    m_bb_en                   : out std_logic;
-    m_bb_we                   : out std_logic;
-    m_bb_dout                 : in  std_logic_vector(31 downto 0);
+    m_bb_addr : out   std_logic_vector(31 downto 0);
+    m_bb_din  : out   std_logic_vector(31 downto 0);
+    m_bb_en   : out   std_logic;
+    m_bb_we   : out   std_logic;
+    m_bb_dout : in    std_logic_vector(31 downto 0);
 
     -- BB slave interface
-    s_bb_addr                 : in  std_logic_vector(31 downto 0);
-    s_bb_din                  : in  std_logic_vector(31 downto 0);
-    s_bb_en                   : in  std_logic;
-    s_bb_we                   : in  std_logic;
-    s_bb_dout                 : out std_logic_vector(31 downto 0)
+    s_bb_addr : in    std_logic_vector(31 downto 0);
+    s_bb_din  : in    std_logic_vector(31 downto 0);
+    s_bb_en   : in    std_logic;
+    s_bb_we   : in    std_logic;
+    s_bb_dout : out   std_logic_vector(31 downto 0)
   );
 end entity peripheral_dma_bb_vhdl;
 
+-- Connect the package interface to the DMA core.
+
 architecture rtl of peripheral_dma_bb_vhdl is
+
 begin
 
+  -- Bind the packaged ports to the BackBone DMA implementation.
   u_peripheral : entity work.peripheral_dma_top_bb
     port map (
-      clk                       => clk,
-      rst                       => rst,
-      noc_in_req_flit           => noc_in_req_flit,
-      noc_in_req_valid          => noc_in_req_valid,
-      noc_in_req_ready          => noc_in_req_ready,
-      noc_in_res_flit           => noc_in_res_flit,
-      noc_in_res_valid          => noc_in_res_valid,
-      noc_in_res_ready          => noc_in_res_ready,
-      noc_out_req_flit          => noc_out_req_flit,
-      noc_out_req_valid         => noc_out_req_valid,
-      noc_out_req_ready         => noc_out_req_ready,
-      noc_out_res_flit          => noc_out_res_flit,
-      noc_out_res_valid         => noc_out_res_valid,
-      noc_out_res_ready         => noc_out_res_ready,
-      bb_if_addr_i              => s_bb_addr,
-      bb_if_din_i               => s_bb_din,
-      bb_if_en_i                => s_bb_en,
-      bb_if_we_i                => s_bb_we,
-      bb_if_dout_o              => s_bb_dout,
-      bb_addr_o                 => m_bb_addr,
-      bb_din_o                  => m_bb_din,
-      bb_en_o                   => m_bb_en,
-      bb_we_o                   => m_bb_we,
-      bb_dout_i                 => m_bb_dout,
-      irq                       => irq
+      clk               => clk,
+      rst               => rst,
+      noc_in_req_flit   => noc_in_req_flit,
+      noc_in_req_valid  => noc_in_req_valid,
+      noc_in_req_ready  => noc_in_req_ready,
+      noc_in_res_flit   => noc_in_res_flit,
+      noc_in_res_valid  => noc_in_res_valid,
+      noc_in_res_ready  => noc_in_res_ready,
+      noc_out_req_flit  => noc_out_req_flit,
+      noc_out_req_valid => noc_out_req_valid,
+      noc_out_req_ready => noc_out_req_ready,
+      noc_out_res_flit  => noc_out_res_flit,
+      noc_out_res_valid => noc_out_res_valid,
+      noc_out_res_ready => noc_out_res_ready,
+      bb_if_addr_i      => s_bb_addr,
+      bb_if_din_i       => s_bb_din,
+      bb_if_en_i        => s_bb_en,
+      bb_if_we_i        => s_bb_we,
+      bb_if_dout_o      => s_bb_dout,
+      bb_addr_o         => m_bb_addr,
+      bb_din_o          => m_bb_din,
+      bb_en_o           => m_bb_en,
+      bb_we_o           => m_bb_we,
+      bb_dout_i         => m_bb_dout,
+      irq               => irq
     );
 
 end architecture rtl;

@@ -39,84 +39,109 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_wb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_wb_pkg.all;
 
+-- Declare the Wishbone interface used to bind the design under test.
 package peripheral_types_design_pkg is
 
   component peripheral_types_design is
     generic (
-    MEM_DEPTH : positive := 64
+      -- Number of addressable memory words.
+      MEM_DEPTH : positive := 64
     );
     port (
-    wb_clk_i : in  std_logic;
-    wb_rst_i : in  std_logic;
+      -- Clock, reset and Wishbone interface signals.
+      wb_clk_i : in    std_logic;
+      wb_rst_i : in    std_logic;
 
-    wb_adr_i : in  std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
-    wb_dat_i : in  std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-    wb_sel_i : in  std_logic_vector(WB_SEL_WIDTH - 1 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cti_i : in  std_logic_vector(2 downto 0);
-    wb_bte_i : in  std_logic_vector(1 downto 0);
+      -- Wishbone address, data and transfer qualifiers.
+      wb_adr_i : in    std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
+      wb_dat_i : in    std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+      wb_sel_i : in    std_logic_vector(WB_SEL_WIDTH - 1 downto 0);
+      wb_we_i  : in    std_logic;
+      wb_cyc_i : in    std_logic;
+      wb_stb_i : in    std_logic;
+      wb_cti_i : in    std_logic_vector(2 downto 0);
+      wb_bte_i : in    std_logic_vector(1 downto 0);
 
-    wb_dat_o : out std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-    wb_ack_o : out std_logic;
-    wb_err_o : out std_logic;
-    wb_rty_o : out std_logic
+      -- Wishbone read data, acknowledgment and error indications.
+      wb_dat_o : out   std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+      wb_ack_o : out   std_logic;
+      wb_err_o : out   std_logic;
+      wb_rty_o : out   std_logic
     );
   end component peripheral_types_design;
 
 end package peripheral_types_design_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.peripheral_wb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.peripheral_wb_pkg.all;
+
+-- Provide the Wishbone target exercised by the bus testbench.
 
 entity peripheral_types_design is
   generic (
+    -- Number of addressable memory words.
     MEM_DEPTH : positive := 64
   );
   port (
-    wb_clk_i : in  std_logic;
-    wb_rst_i : in  std_logic;
+    -- Clock, reset and Wishbone interface signals.
+    wb_clk_i : in    std_logic;
+    wb_rst_i : in    std_logic;
 
-    wb_adr_i : in  std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
-    wb_dat_i : in  std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-    wb_sel_i : in  std_logic_vector(WB_SEL_WIDTH - 1 downto 0);
-    wb_we_i  : in  std_logic;
-    wb_cyc_i : in  std_logic;
-    wb_stb_i : in  std_logic;
-    wb_cti_i : in  std_logic_vector(2 downto 0);
-    wb_bte_i : in  std_logic_vector(1 downto 0);
+    -- Wishbone address, data and transfer qualifiers.
+    wb_adr_i : in    std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
+    wb_dat_i : in    std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+    wb_sel_i : in    std_logic_vector(WB_SEL_WIDTH - 1 downto 0);
+    wb_we_i  : in    std_logic;
+    wb_cyc_i : in    std_logic;
+    wb_stb_i : in    std_logic;
+    wb_cti_i : in    std_logic_vector(2 downto 0);
+    wb_bte_i : in    std_logic_vector(1 downto 0);
 
-    wb_dat_o : out std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-    wb_ack_o : out std_logic;
-    wb_err_o : out std_logic;
-    wb_rty_o : out std_logic
+    -- Wishbone read data, acknowledgment and error indications.
+    wb_dat_o : out   std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+    wb_ack_o : out   std_logic;
+    wb_err_o : out   std_logic;
+    wb_rty_o : out   std_logic
   );
 end entity peripheral_types_design;
 
+-- Model the Wishbone target with word storage and protocol responses.
+
 architecture rtl of peripheral_types_design is
+
+  -- Words indexed by the decoded bus address.
+
   type mem_t is array (0 to MEM_DEPTH - 1) of std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-  signal memory   : mem_t := (others => (others => '0'));
-  signal dat_o_q  : std_logic_vector(WB_DATA_WIDTH - 1 downto 0) := (others => '0');
-  signal ack_o_q  : std_logic := '0';
-  signal err_o_q  : std_logic := '0';
+
+  -- Word storage and registered bus responses.
+  signal memory  : mem_t                                        := (others => (others => '0'));
+  signal dat_o_q : std_logic_vector(WB_DATA_WIDTH - 1 downto 0) := (others => '0');
+  signal ack_o_q : std_logic                                    := '0';
+  signal err_o_q : std_logic                                    := '0';
+
 begin
+
   wb_dat_o <= dat_o_q;
   wb_ack_o <= ack_o_q;
   wb_err_o <= err_o_q;
   wb_rty_o <= '0';
 
-  process (wb_clk_i, wb_rst_i)
+  -- Decode bus accesses and update the memory and response registers.
+  p_bus_memory : process (wb_clk_i, wb_rst_i)
+
+    -- Decode the word index and assemble the selected byte lanes.
     variable idx      : integer range 0 to MEM_DEPTH - 1;
     variable addr_oob : boolean;
     variable word_v   : std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+
   begin
+
     if wb_rst_i = '1' then
       memory  <= (others => (others => '0'));
       dat_o_q <= (others => '0');
@@ -135,11 +160,15 @@ begin
           ack_o_q <= '1';
           if wb_we_i = '1' then
             word_v := memory(idx);
+
             for b in 0 to WB_SEL_WIDTH - 1 loop
+
               if wb_sel_i(b) = '1' then
                 word_v(8 * b + 7 downto 8 * b) := wb_dat_i(8 * b + 7 downto 8 * b);
               end if;
+
             end loop;
+
             memory(idx) <= word_v;
           else
             dat_o_q <= memory(idx);
@@ -147,5 +176,7 @@ begin
         end if;
       end if;
     end if;
-  end process;
+
+  end process p_bus_memory;
+
 end architecture rtl;

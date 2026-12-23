@@ -39,184 +39,234 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Expose the packaged AXI4 DMA peripheral.
 
 entity peripheral_dma_axi4_vhdl is
   generic (
+    -- Local tile identity for packet routing.
     TILEID : integer := 0
-    );
+  );
   port (
     -- Common signals
-    aclk              : in  std_logic;
-    aresetn           : in  std_logic;
-    irq               : out std_logic_vector(3 downto 0);
+    aclk    : in    std_logic;
+    aresetn : in    std_logic;
+    irq     : out   std_logic_vector(3 downto 0);
 
     -- Network on Chip
-    noc_in_req_flit   : in  std_logic_vector(33 downto 0);
-    noc_in_req_valid  : in  std_logic;
-    noc_in_req_ready  : out std_logic;
-    noc_in_res_flit   : in  std_logic_vector(33 downto 0);
-    noc_in_res_valid  : in  std_logic;
-    noc_in_res_ready  : out std_logic;
-    noc_out_req_flit  : out std_logic_vector(33 downto 0);
-    noc_out_req_valid : out std_logic;
-    noc_out_req_ready : in  std_logic;
-    noc_out_res_flit  : out std_logic_vector(33 downto 0);
-    noc_out_res_valid : out std_logic;
-    noc_out_res_ready : in  std_logic;
+    noc_in_req_flit   : in    std_logic_vector(33 downto 0);
+    noc_in_req_valid  : in    std_logic;
+    noc_in_req_ready  : out   std_logic;
+    noc_in_res_flit   : in    std_logic_vector(33 downto 0);
+    noc_in_res_valid  : in    std_logic;
+    noc_in_res_ready  : out   std_logic;
+    noc_out_req_flit  : out   std_logic_vector(33 downto 0);
+    noc_out_req_valid : out   std_logic;
+    noc_out_req_ready : in    std_logic;
+    noc_out_res_flit  : out   std_logic_vector(33 downto 0);
+    noc_out_res_valid : out   std_logic;
+    noc_out_res_ready : in    std_logic;
 
     -- AXI4 Slave Interface (DMA Configuration)
-    s_axi_awid        : in  std_logic_vector(3 downto 0);
-    s_axi_awaddr      : in  std_logic_vector(11 downto 0);
-    s_axi_awlen       : in  std_logic_vector(7 downto 0);
-    s_axi_awsize      : in  std_logic_vector(2 downto 0);
-    s_axi_awburst     : in  std_logic_vector(1 downto 0);
-    s_axi_awlock      : in  std_logic;
-    s_axi_awcache     : in  std_logic_vector(3 downto 0);
-    s_axi_awprot      : in  std_logic_vector(2 downto 0);
-    s_axi_awqos       : in  std_logic_vector(3 downto 0);
-    s_axi_awregion    : in  std_logic_vector(3 downto 0);
-    s_axi_awvalid     : in  std_logic;
-    s_axi_awready     : out std_logic;
-    s_axi_wdata       : in  std_logic_vector(31 downto 0);
-    s_axi_wstrb       : in  std_logic_vector(3 downto 0);
-    s_axi_wlast       : in  std_logic;
-    s_axi_wvalid      : in  std_logic;
-    s_axi_wready      : out std_logic;
-    s_axi_bid         : out std_logic_vector(3 downto 0);
-    s_axi_bresp       : out std_logic_vector(1 downto 0);
-    s_axi_bvalid      : out std_logic;
-    s_axi_bready      : in  std_logic;
-    s_axi_arid        : in  std_logic_vector(3 downto 0);
-    s_axi_araddr      : in  std_logic_vector(11 downto 0);
-    s_axi_arlen       : in  std_logic_vector(7 downto 0);
-    s_axi_arsize      : in  std_logic_vector(2 downto 0);
-    s_axi_arburst     : in  std_logic_vector(1 downto 0);
-    s_axi_arlock      : in  std_logic;
-    s_axi_arcache     : in  std_logic_vector(3 downto 0);
-    s_axi_arprot      : in  std_logic_vector(2 downto 0);
-    s_axi_arqos       : in  std_logic_vector(3 downto 0);
-    s_axi_arregion    : in  std_logic_vector(3 downto 0);
-    s_axi_arvalid     : in  std_logic;
-    s_axi_arready     : out std_logic;
-    s_axi_rid         : out std_logic_vector(3 downto 0);
-    s_axi_rdata       : out std_logic_vector(31 downto 0);
-    s_axi_rresp       : out std_logic_vector(1 downto 0);
-    s_axi_rlast       : out std_logic;
-    s_axi_rvalid      : out std_logic;
-    s_axi_rready      : in  std_logic;
+    s_axi_awid     : in    std_logic_vector(3 downto 0);
+    s_axi_awaddr   : in    std_logic_vector(11 downto 0);
+    s_axi_awlen    : in    std_logic_vector(7 downto 0);
+    s_axi_awsize   : in    std_logic_vector(2 downto 0);
+    s_axi_awburst  : in    std_logic_vector(1 downto 0);
+    s_axi_awlock   : in    std_logic;
+    s_axi_awcache  : in    std_logic_vector(3 downto 0);
+    s_axi_awprot   : in    std_logic_vector(2 downto 0);
+    s_axi_awqos    : in    std_logic_vector(3 downto 0);
+    s_axi_awregion : in    std_logic_vector(3 downto 0);
+    s_axi_awvalid  : in    std_logic;
+    s_axi_awready  : out   std_logic;
+    s_axi_wdata    : in    std_logic_vector(31 downto 0);
+    s_axi_wstrb    : in    std_logic_vector(3 downto 0);
+    s_axi_wlast    : in    std_logic;
+    s_axi_wvalid   : in    std_logic;
+    s_axi_wready   : out   std_logic;
+    s_axi_bid      : out   std_logic_vector(3 downto 0);
+    s_axi_bresp    : out   std_logic_vector(1 downto 0);
+    s_axi_bvalid   : out   std_logic;
+    s_axi_bready   : in    std_logic;
+    s_axi_arid     : in    std_logic_vector(3 downto 0);
+    s_axi_araddr   : in    std_logic_vector(11 downto 0);
+    s_axi_arlen    : in    std_logic_vector(7 downto 0);
+    s_axi_arsize   : in    std_logic_vector(2 downto 0);
+    s_axi_arburst  : in    std_logic_vector(1 downto 0);
+    s_axi_arlock   : in    std_logic;
+    s_axi_arcache  : in    std_logic_vector(3 downto 0);
+    s_axi_arprot   : in    std_logic_vector(2 downto 0);
+    s_axi_arqos    : in    std_logic_vector(3 downto 0);
+    s_axi_arregion : in    std_logic_vector(3 downto 0);
+    s_axi_arvalid  : in    std_logic;
+    s_axi_arready  : out   std_logic;
+    s_axi_rid      : out   std_logic_vector(3 downto 0);
+    s_axi_rdata    : out   std_logic_vector(31 downto 0);
+    s_axi_rresp    : out   std_logic_vector(1 downto 0);
+    s_axi_rlast    : out   std_logic;
+    s_axi_rvalid   : out   std_logic;
+    s_axi_rready   : in    std_logic;
 
     -- AXI4 Master Interface (Local Memory)
-    m_axi_awid        : out std_logic_vector(3 downto 0);
-    m_axi_awaddr      : out std_logic_vector(31 downto 0);
-    m_axi_awlen       : out std_logic_vector(7 downto 0);
-    m_axi_awsize      : out std_logic_vector(2 downto 0);
-    m_axi_awburst     : out std_logic_vector(1 downto 0);
-    m_axi_awlock      : out std_logic;
-    m_axi_awcache     : out std_logic_vector(3 downto 0);
-    m_axi_awprot      : out std_logic_vector(2 downto 0);
-    m_axi_awqos       : out std_logic_vector(3 downto 0);
-    m_axi_awregion    : out std_logic_vector(3 downto 0);
-    m_axi_awvalid     : out std_logic;
-    m_axi_awready     : in  std_logic;
-    m_axi_wdata       : out std_logic_vector(31 downto 0);
-    m_axi_wstrb       : out std_logic_vector(3 downto 0);
-    m_axi_wlast       : out std_logic;
-    m_axi_wvalid      : out std_logic;
-    m_axi_wready      : in  std_logic;
-    m_axi_bid         : in  std_logic_vector(3 downto 0);
-    m_axi_bresp       : in  std_logic_vector(1 downto 0);
-    m_axi_bvalid      : in  std_logic;
-    m_axi_bready      : out std_logic;
-    m_axi_arid        : out std_logic_vector(3 downto 0);
-    m_axi_araddr      : out std_logic_vector(31 downto 0);
-    m_axi_arlen       : out std_logic_vector(7 downto 0);
-    m_axi_arsize      : out std_logic_vector(2 downto 0);
-    m_axi_arburst     : out std_logic_vector(1 downto 0);
-    m_axi_arlock      : out std_logic;
-    m_axi_arcache     : out std_logic_vector(3 downto 0);
-    m_axi_arprot      : out std_logic_vector(2 downto 0);
-    m_axi_arqos       : out std_logic_vector(3 downto 0);
-    m_axi_arregion    : out std_logic_vector(3 downto 0);
-    m_axi_arvalid     : out std_logic;
-    m_axi_arready     : in  std_logic;
-    m_axi_rid         : in  std_logic_vector(3 downto 0);
-    m_axi_rdata       : in  std_logic_vector(31 downto 0);
-    m_axi_rresp       : in  std_logic_vector(1 downto 0);
-    m_axi_rlast       : in  std_logic;
-    m_axi_rvalid      : in  std_logic;
-    m_axi_rready      : out std_logic
-    );
+    m_axi_awid     : out   std_logic_vector(3 downto 0);
+    m_axi_awaddr   : out   std_logic_vector(31 downto 0);
+    m_axi_awlen    : out   std_logic_vector(7 downto 0);
+    m_axi_awsize   : out   std_logic_vector(2 downto 0);
+    m_axi_awburst  : out   std_logic_vector(1 downto 0);
+    m_axi_awlock   : out   std_logic;
+    m_axi_awcache  : out   std_logic_vector(3 downto 0);
+    m_axi_awprot   : out   std_logic_vector(2 downto 0);
+    m_axi_awqos    : out   std_logic_vector(3 downto 0);
+    m_axi_awregion : out   std_logic_vector(3 downto 0);
+    m_axi_awvalid  : out   std_logic;
+    m_axi_awready  : in    std_logic;
+    m_axi_wdata    : out   std_logic_vector(31 downto 0);
+    m_axi_wstrb    : out   std_logic_vector(3 downto 0);
+    m_axi_wlast    : out   std_logic;
+    m_axi_wvalid   : out   std_logic;
+    m_axi_wready   : in    std_logic;
+    m_axi_bid      : in    std_logic_vector(3 downto 0);
+    m_axi_bresp    : in    std_logic_vector(1 downto 0);
+    m_axi_bvalid   : in    std_logic;
+    m_axi_bready   : out   std_logic;
+    m_axi_arid     : out   std_logic_vector(3 downto 0);
+    m_axi_araddr   : out   std_logic_vector(31 downto 0);
+    m_axi_arlen    : out   std_logic_vector(7 downto 0);
+    m_axi_arsize   : out   std_logic_vector(2 downto 0);
+    m_axi_arburst  : out   std_logic_vector(1 downto 0);
+    m_axi_arlock   : out   std_logic;
+    m_axi_arcache  : out   std_logic_vector(3 downto 0);
+    m_axi_arprot   : out   std_logic_vector(2 downto 0);
+    m_axi_arqos    : out   std_logic_vector(3 downto 0);
+    m_axi_arregion : out   std_logic_vector(3 downto 0);
+    m_axi_arvalid  : out   std_logic;
+    m_axi_arready  : in    std_logic;
+    m_axi_rid      : in    std_logic_vector(3 downto 0);
+    m_axi_rdata    : in    std_logic_vector(31 downto 0);
+    m_axi_rresp    : in    std_logic_vector(1 downto 0);
+    m_axi_rlast    : in    std_logic;
+    m_axi_rvalid   : in    std_logic;
+    m_axi_rready   : out   std_logic
+  );
 end peripheral_dma_axi4_vhdl;
 
+-- Connect the package interface to the DMA core.
+
 architecture rtl of peripheral_dma_axi4_vhdl is
+
   -- Convert aligned word bursts to individual DMA register accesses.
-  type write_state is (WR_IDLE, WR_DATA, WR_SEND, WR_WAIT, WR_NEXT, WR_RESPOND);
-  type read_state is (RD_IDLE, RD_SEND, RD_WAIT, RD_RESPOND);
 
-  signal wr_state : write_state;
-  signal rd_state : read_state;
+  type write_state_t is (STATE_WR_IDLE, STATE_WR_DATA, STATE_WR_SEND, STATE_WR_WAIT, STATE_WR_NEXT, STATE_WR_RESPOND);
 
-  signal wr_addr, rd_addr               : unsigned(11 downto 0);
-  signal wr_left, rd_left, wr_len, rd_len : unsigned(7 downto 0);
-  signal wr_burst, rd_burst, wr_resp, rd_resp : std_logic_vector(1 downto 0);
-  signal wr_id, rd_id                   : std_logic_vector(3 downto 0);
-  signal wr_bad, rd_bad                 : boolean;
-  signal rd_data                        : std_logic_vector(31 downto 0);
+  -- AXI read address, data and response phases.
 
-  signal rst                     : std_logic;
-  signal cfg_awaddr, cfg_araddr  : std_logic_vector(31 downto 0);
-  signal cfg_awprot, cfg_arprot  : std_logic_vector(2 downto 0);
-  signal cfg_awvalid, cfg_wvalid : std_logic;
-  signal cfg_awready, cfg_wready : std_logic;
-  signal cfg_wdata, cfg_rdata    : std_logic_vector(31 downto 0);
-  signal cfg_wstrb               : std_logic_vector(3 downto 0);
-  signal cfg_bvalid, cfg_bready  : std_logic;
-  signal cfg_arvalid, cfg_arready : std_logic;
-  signal cfg_rvalid, cfg_rready  : std_logic;
-  signal cfg_bresp, cfg_rresp    : std_logic_vector(1 downto 0);
+  type read_state_t is (STATE_RD_IDLE, STATE_RD_SEND, STATE_RD_WAIT, STATE_RD_RESPOND);
+
+  -- Burst progress for the AXI read and write paths.
+  signal wr_state : write_state_t;
+  signal rd_state : read_state_t;
+
+  -- Address and payload assembled from the write channels.
+  signal wr_addr  : unsigned(11 downto 0);
+  signal rd_addr  : unsigned(11 downto 0);
+  signal wr_left  : unsigned(7 downto 0);
+  signal rd_left  : unsigned(7 downto 0);
+  signal wr_len   : unsigned(7 downto 0);
+  signal rd_len   : unsigned(7 downto 0);
+  signal wr_burst : std_logic_vector(1 downto 0);
+  signal rd_burst : std_logic_vector(1 downto 0);
+  signal wr_resp  : std_logic_vector(1 downto 0);
+  signal rd_resp  : std_logic_vector(1 downto 0);
+  signal wr_id    : std_logic_vector(3 downto 0);
+  signal rd_id    : std_logic_vector(3 downto 0);
+  signal wr_bad   : boolean;
+  signal rd_bad   : boolean;
+  signal rd_data  : std_logic_vector(31 downto 0);
+
+  -- Internal reset and bus adapter signals.
+  signal rst         : std_logic;
+  signal cfg_awaddr  : std_logic_vector(31 downto 0);
+  signal cfg_araddr  : std_logic_vector(31 downto 0);
+  signal cfg_awprot  : std_logic_vector(2 downto 0);
+  signal cfg_arprot  : std_logic_vector(2 downto 0);
+  signal cfg_awvalid : std_logic;
+  signal cfg_wvalid  : std_logic;
+  signal cfg_awready : std_logic;
+  signal cfg_wready  : std_logic;
+  signal cfg_wdata   : std_logic_vector(31 downto 0);
+  signal cfg_rdata   : std_logic_vector(31 downto 0);
+  signal cfg_wstrb   : std_logic_vector(3 downto 0);
+  signal cfg_bvalid  : std_logic;
+  signal cfg_bready  : std_logic;
+  signal cfg_arvalid : std_logic;
+  signal cfg_arready : std_logic;
+  signal cfg_rvalid  : std_logic;
+  signal cfg_rready  : std_logic;
+  signal cfg_bresp   : std_logic_vector(1 downto 0);
+  signal cfg_rresp   : std_logic_vector(1 downto 0);
+
+  -- Calculate the next burst address.
 
   function next_addr (
+    -- Address and transfer parameters to decode.
     addr  : unsigned(11 downto 0);
     burst : std_logic_vector(1 downto 0);
     len   : unsigned(7 downto 0)
-    ) return unsigned is
+  ) return unsigned is
+
+    -- Byte selection for the current access.
     variable mask : unsigned(11 downto 0);
+
   begin
+
     mask := "00" & len & "11";
+
     case burst is
-      when "00"   => return addr;
-      when "10"   => return (addr and not mask) or ((addr + 4) and mask);
+
+      when "00" => return addr;
+
+      when "10" => return (addr and not mask) or ((addr + 4) and mask);
+
       when others => return addr + 4;
+
     end case;
+
   end next_addr;
 
 begin
+
   rst         <= not aresetn;
   cfg_awaddr  <= std_logic_vector(resize(wr_addr, 32));
   cfg_araddr  <= std_logic_vector(resize(rd_addr, 32));
   cfg_wstrb   <= "1111";
-  cfg_bready  <= '1' when wr_state = WR_WAIT else '0';
-  cfg_arvalid <= '1' when rd_state = RD_SEND and not rd_bad and rd_addr < 128 else '0';
-  cfg_rready  <= '1' when rd_state = RD_WAIT else '0';
+  cfg_bready  <= '1' when wr_state = STATE_WR_WAIT else '0';
+  cfg_arvalid <= '1' when rd_state = STATE_RD_SEND and not rd_bad and rd_addr < 128 else '0';
+  cfg_rready  <= '1' when rd_state = STATE_RD_WAIT else '0';
 
-  s_axi_awready <= aresetn when wr_state = WR_IDLE else '0';
-  s_axi_wready  <= '1' when wr_state = WR_DATA else '0';
-  s_axi_bvalid  <= '1' when wr_state = WR_RESPOND else '0';
+  s_axi_awready <= aresetn when wr_state = STATE_WR_IDLE else '0';
+  s_axi_wready  <= '1' when wr_state = STATE_WR_DATA else '0';
+  s_axi_bvalid  <= '1' when wr_state = STATE_WR_RESPOND else '0';
   s_axi_bid     <= wr_id;
   s_axi_bresp   <= wr_resp;
 
-  processing_0 : process (aclk)
+  -- Sequence AXI write beats and return a response for the burst.
+  p_write_channel : process (aclk)
   begin
+
     if rising_edge(aclk) then
       if rst = '1' then
-        wr_state    <= WR_IDLE;
+        wr_state    <= STATE_WR_IDLE;
         cfg_awvalid <= '0';
         cfg_wvalid  <= '0';
       else
+
         case wr_state is
-          when WR_IDLE =>
+
+          when STATE_WR_IDLE =>
+
             if s_axi_awvalid = '1' then
               wr_id      <= s_axi_awid;
               wr_addr    <= unsigned(s_axi_awaddr);
@@ -226,27 +276,31 @@ begin
               cfg_awprot <= s_axi_awprot;
               wr_bad     <= s_axi_awsize /= "010" or s_axi_awaddr(1 downto 0) /= "00" or s_axi_awburst = "11";
               wr_resp    <= "00";
-              wr_state   <= WR_DATA;
+              wr_state   <= STATE_WR_DATA;
             end if;
-          when WR_DATA =>
+
+          when STATE_WR_DATA =>
+
             if s_axi_wvalid = '1' then
               -- Invalid accesses must not start a transfer or change the table.
               if wr_bad or ((s_axi_wlast = '1') /= (wr_left = 0)) or (s_axi_wstrb /= "0000" and s_axi_wstrb /= "1111") then
                 wr_resp  <= "10";
-                wr_state <= WR_NEXT;
+                wr_state <= STATE_WR_NEXT;
               elsif wr_addr >= 128 then
                 wr_resp  <= "11";
-                wr_state <= WR_NEXT;
+                wr_state <= STATE_WR_NEXT;
               elsif s_axi_wstrb = "0000" then
-                wr_state <= WR_NEXT;
+                wr_state <= STATE_WR_NEXT;
               else
                 cfg_wdata   <= s_axi_wdata;
                 cfg_awvalid <= '1';
                 cfg_wvalid  <= '1';
-                wr_state    <= WR_SEND;
+                wr_state    <= STATE_WR_SEND;
               end if;
             end if;
-          when WR_SEND =>
+
+          when STATE_WR_SEND =>
+
             if cfg_awready = '1' then
               cfg_awvalid <= '0';
             end if;
@@ -254,47 +308,61 @@ begin
               cfg_wvalid <= '0';
             end if;
             if (cfg_awvalid = '0' or cfg_awready = '1') and (cfg_wvalid = '0' or cfg_wready = '1') then
-              wr_state <= WR_WAIT;
+              wr_state <= STATE_WR_WAIT;
             end if;
-          when WR_WAIT =>
+
+          when STATE_WR_WAIT =>
+
             if cfg_bvalid = '1' then
               if cfg_bresp /= "00" then
                 wr_resp <= cfg_bresp;
               end if;
-              wr_state <= WR_NEXT;
+              wr_state <= STATE_WR_NEXT;
             end if;
-          when WR_NEXT =>
+
+          when STATE_WR_NEXT =>
+
             if wr_left = 0 then
-              wr_state <= WR_RESPOND;
+              wr_state <= STATE_WR_RESPOND;
             else
               wr_addr  <= next_addr(wr_addr, wr_burst, wr_len);
               wr_left  <= wr_left - 1;
-              wr_state <= WR_DATA;
+              wr_state <= STATE_WR_DATA;
             end if;
-          when WR_RESPOND =>
+
+          when STATE_WR_RESPOND =>
+
             if s_axi_bready = '1' then
-              wr_state <= WR_IDLE;
+              wr_state <= STATE_WR_IDLE;
             end if;
+
         end case;
+
       end if;
     end if;
-  end process;
 
-  s_axi_arready <= aresetn when rd_state = RD_IDLE else '0';
-  s_axi_rvalid  <= '1' when rd_state = RD_RESPOND else '0';
+  end process p_write_channel;
+
+  s_axi_arready <= aresetn when rd_state = STATE_RD_IDLE else '0';
+  s_axi_rvalid  <= '1' when rd_state = STATE_RD_RESPOND else '0';
   s_axi_rid     <= rd_id;
   s_axi_rresp   <= rd_resp;
   s_axi_rdata   <= rd_data;
   s_axi_rlast   <= '1' when rd_left = 0 else '0';
 
-  processing_1 : process (aclk)
+  -- Sequence AXI read addresses and return the corresponding data beats.
+  p_read_channel : process (aclk)
   begin
+
     if rising_edge(aclk) then
       if rst = '1' then
-        rd_state <= RD_IDLE;
+        rd_state <= STATE_RD_IDLE;
       else
+
         case rd_state is
-          when RD_IDLE =>
+
+          when STATE_RD_IDLE =>
+
             if s_axi_arvalid = '1' then
               rd_id      <= s_axi_arid;
               rd_addr    <= unsigned(s_axi_araddr);
@@ -303,9 +371,11 @@ begin
               rd_burst   <= s_axi_arburst;
               cfg_arprot <= s_axi_arprot;
               rd_bad     <= s_axi_arsize /= "010" or s_axi_araddr(1 downto 0) /= "00" or s_axi_arburst = "11";
-              rd_state   <= RD_SEND;
+              rd_state   <= STATE_RD_SEND;
             end if;
-          when RD_SEND =>
+
+          when STATE_RD_SEND =>
+
             if rd_bad or rd_addr >= 128 then
               if rd_bad then
                 rd_resp <= "10";
@@ -313,30 +383,37 @@ begin
                 rd_resp <= "11";
               end if;
               rd_data  <= (others => '0');
-              rd_state <= RD_RESPOND;
+              rd_state <= STATE_RD_RESPOND;
             elsif cfg_arready = '1' then
-              rd_state <= RD_WAIT;
+              rd_state <= STATE_RD_WAIT;
             end if;
-          when RD_WAIT =>
+
+          when STATE_RD_WAIT =>
+
             if cfg_rvalid = '1' then
               rd_resp  <= cfg_rresp;
               rd_data  <= cfg_rdata;
-              rd_state <= RD_RESPOND;
+              rd_state <= STATE_RD_RESPOND;
             end if;
-          when RD_RESPOND =>
+
+          when STATE_RD_RESPOND =>
+
             if s_axi_rready = '1' then
               if rd_left = 0 then
-                rd_state <= RD_IDLE;
+                rd_state <= STATE_RD_IDLE;
               else
                 rd_addr  <= next_addr(rd_addr, rd_burst, rd_len);
                 rd_left  <= rd_left - 1;
-                rd_state <= RD_SEND;
+                rd_state <= STATE_RD_SEND;
               end if;
             end if;
+
         end case;
+
       end if;
     end if;
-  end process;
+
+  end process p_read_channel;
 
   -- Local memory accesses are single 32-bit AXI4 transfers.
   m_axi_awid     <= "0000";
@@ -357,10 +434,11 @@ begin
   m_axi_arqos    <= "0000";
   m_axi_arregion <= "0000";
 
-  peripheral_dma_top_axi4_i : entity work.peripheral_dma_top_axi4
+  -- Bind the packaged ports to the AXI4 DMA implementation.
+  u_peripheral_dma_top_axi4_i : entity work.peripheral_dma_top_axi4
     generic map (
       TILEID => TILEID
-      )
+    )
     port map (
       clk               => aclk,
       rst               => rst,
@@ -415,5 +493,6 @@ begin
       axi4_rvalid       => m_axi_rvalid,
       axi4_rready       => m_axi_rready,
       irq               => irq
-      );
+    );
+
 end rtl;

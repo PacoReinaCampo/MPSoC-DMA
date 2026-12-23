@@ -38,21 +38,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply transactions to the test interface and collect the resulting responses.
 class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
   `uvm_component_utils(peripheral_uvm_driver)
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
 
-  function new(string name = "peripheral_uvm_driver", uvm_component parent = null);
+  // Initialize the UVM driver instance.
+  function new(input string name = "peripheral_uvm_driver",  // UVM instance name.
+               input uvm_component parent = null  // Parent component in the UVM hierarchy.
+                 );
     super.new(name, parent);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Construct components and obtain the configuration needed by this component.
+  function void build_phase(
+  // Current UVM phase supplied by the scheduler.
+                            uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
-  task run_phase(uvm_phase phase);
+  // Drive each transaction on the bus interface.
+  task run_phase(
+  // Current UVM phase supplied by the scheduler.
+                 uvm_phase phase);
+    // Transaction used for this step of the test.
     peripheral_uvm_sequence_item tr;
     forever begin
       seq_item_port.get_next_item(tr);
@@ -63,8 +75,8 @@ class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
       vif.per_we   = tr.is_write ? tr.strb : 2'b00;
       @(posedge vif.mclk);
       @(negedge vif.mclk);
-      vif.per_en   = 1'b0;
-      vif.per_we   = 2'b00;
+      vif.per_en = 1'b0;
+      vif.per_we = 2'b00;
       seq_item_port.item_done();
     end
   endtask

@@ -42,16 +42,20 @@
 
 import peripheral_dma_pkg::*;
 
+// Connect the bus request engine to the NoC request and response paths.
 module peripheral_dma_initiator_apb4 #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
   // parameters
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
   parameter TILEID                 = 0,
   parameter NOC_PACKET_SIZE        = 16
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
@@ -59,6 +63,7 @@ module peripheral_dma_initiator_apb4 #(
   output [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_read_pos,
   input  [DMA_REQUEST_WIDTH     -1:0] ctrl_read_req,
 
+  // Request validity and completion indicators.
   input [TABLE_ENTRIES-1:0] valid,
 
   // Control write (status) interface
@@ -66,10 +71,12 @@ module peripheral_dma_initiator_apb4 #(
   output                              ctrl_done_en,
 
   // NOC-Interface
+  // Outgoing NoC flit and ready/valid handshake.
   output [FLIT_WIDTH-1:0] noc_out_flit,
   output                  noc_out_valid,
   input                   noc_out_ready,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -83,6 +90,7 @@ module peripheral_dma_initiator_apb4 #(
   output [           3:0] apb4_req_pstrb,
   output [           2:0] apb4_req_pprot,
 
+  // APB read data, completion and error signals for the request engine.
   input [DATA_WIDTH-1:0] apb4_req_prdata,
   input                  apb4_req_pready,
   input                  apb4_req_pslverr,
@@ -96,6 +104,7 @@ module peripheral_dma_initiator_apb4 #(
   output [           3:0] apb4_res_pstrb,
   output [           2:0] apb4_res_pprot,
 
+  // APB read data, completion and error signals for the response engine.
   input [DATA_WIDTH-1:0] apb4_res_prdata,
   input                  apb4_res_pready,
   input                  apb4_res_pslverr
@@ -106,23 +115,24 @@ module peripheral_dma_initiator_apb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   // Beginning of automatic wires (for undeclared instantiated-module outputs)
-  wire [           DATA_WIDTH-1:0] req_data;        // From req_apb4 of peripheral_dma_initiator_req_apb4.v
-  wire                             req_data_ready;  // From req_noc of peripheral_dma_initiator_nocreq.v
-  wire                             req_data_valid;  // From req_apb4 of peripheral_dma_initiator_req_apb4.v
-  wire                             req_is_l2r;      // From req_noc of peripheral_dma_initiator_nocreq.v
-  wire [           ADDR_WIDTH-1:0] req_laddr;       // From req_noc of peripheral_dma_initiator_nocreq.v
-  wire [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size;      // From req_noc of peripheral_dma_initiator_nocreq.v
-  wire                             req_start;       // From req_noc of peripheral_dma_initiator_nocreq.v
+  wire [             DATA_WIDTH-1:0] req_data;  // From req_apb4 of peripheral_dma_initiator_req_apb4.v
+  wire                               req_data_ready;  // From req_noc of peripheral_dma_initiator_nocreq.v
+  wire                               req_data_valid;  // From req_apb4 of peripheral_dma_initiator_req_apb4.v
+  wire                               req_is_l2r;  // From req_noc of peripheral_dma_initiator_nocreq.v
+  wire [             ADDR_WIDTH-1:0] req_laddr;  // From req_noc of peripheral_dma_initiator_nocreq.v
+  wire [DMA_REQFIELD_SIZE_WIDTH-3:0] req_size;  // From req_noc of peripheral_dma_initiator_nocreq.v
+  wire                               req_start;  // From req_noc of peripheral_dma_initiator_nocreq.v
   // End of automatics
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Connect the dma initiator req apb4 interface.
   peripheral_dma_initiator_req_apb4 #(
     .ADDR_WIDTH(ADDR_WIDTH),
     .DATA_WIDTH(DATA_WIDTH)
-  ) dma_initiator_req_apb4 (
+  ) u_dma_initiator_req_apb4 (
     .clk(clk),
     .rst(rst),
 
@@ -147,6 +157,7 @@ module peripheral_dma_initiator_apb4 #(
     .req_data_ready(req_data_ready)
   );
 
+  // Connect the dma initiator nocreq interface.
   peripheral_dma_initiator_nocreq #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
@@ -154,7 +165,7 @@ module peripheral_dma_initiator_apb4 #(
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .TILEID                (TILEID),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocreq (
+  ) u_dma_initiator_nocreq (
     .clk(clk),
     .rst(rst),
 
@@ -179,13 +190,14 @@ module peripheral_dma_initiator_apb4 #(
     .req_data      (req_data[DATA_WIDTH-1:0])
   );
 
+  // Connect the dma initiator nocres apb4 interface.
   peripheral_dma_initiator_nocres_apb4 #(
     .ADDR_WIDTH            (ADDR_WIDTH),
     .DATA_WIDTH            (DATA_WIDTH),
     .TABLE_ENTRIES         (TABLE_ENTRIES),
     .TABLE_ENTRIES_PTRWIDTH(TABLE_ENTRIES_PTRWIDTH),
     .NOC_PACKET_SIZE       (NOC_PACKET_SIZE)
-  ) dma_initiator_nocres_apb4 (
+  ) u_dma_initiator_nocres_apb4 (
     .clk(clk),
     .rst(rst),
 

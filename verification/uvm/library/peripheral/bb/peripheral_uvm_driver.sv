@@ -38,34 +38,46 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Apply transactions to the test interface and collect the resulting responses.
 class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
   `uvm_component_utils(peripheral_uvm_driver)
 
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
   uvm_analysis_port #(peripheral_uvm_sequence_item) ap;
 
-  function new(string name = "peripheral_uvm_driver", uvm_component parent = null);
+  // Initialize the UVM driver instance.
+  function new(input string name = "peripheral_uvm_driver",  // UVM instance name.
+               input uvm_component parent = null  // Parent component in the UVM hierarchy.
+                 );
     super.new(name, parent);
     ap = new("ap", this);
   endfunction
 
-  function void build_phase(uvm_phase phase);
+  // Construct components and obtain the configuration needed by this component.
+  function void build_phase(
+  // Current UVM phase supplied by the scheduler.
+                            uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal("DRV", "Virtual interface not found")
   endfunction
 
-  task run_phase(uvm_phase phase);
-    peripheral_uvm_sequence_item req;
-    logic [31:0] rdata;
-    bit err;
+  // Drive each transaction on the bus interface.
+  task run_phase(
+  // Current UVM phase supplied by the scheduler.
+                 uvm_phase phase);
+    // Request data for the current transaction.
+    peripheral_uvm_sequence_item        req;
+    logic                        [31:0] rdata;
+    bit                                 err;
     vif.reset_bus();
     forever begin
       seq_item_port.get_next_item(req);
-      if (req.op == peripheral_uvm_sequence_item::OP_WRITE) begin
+      if (req.op == peripheral_uvm_sequence_item::OPCODE_WRITE) begin
         vif.bus_write(req.addr, req.wdata, err);
         req.err = err;
-      end else if (req.op == peripheral_uvm_sequence_item::OP_READ) begin
+      end else if (req.op == peripheral_uvm_sequence_item::OPCODE_READ) begin
         vif.bus_read(req.addr, rdata, err);
         req.rdata = rdata;
         req.err   = err;

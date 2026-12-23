@@ -40,23 +40,27 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
+-- Share APB4 interface widths and transfer encodings.
 package peripheral_apb4_pkg is
 
+  -- APB4 interface widths in bits.
   constant PADDR_SIZE : integer := 32;
   constant PDATA_SIZE : integer := 32;
   constant PSTRB_SIZE : integer := PDATA_SIZE / 8;
 
   -- PPROT
+  -- Access protection attributes for the APB interface.
   constant PPROT_NORMAL     : std_logic_vector(2 downto 0) := "000";
   constant PPROT_PRIVILEGED : std_logic_vector(2 downto 0) := "001";
   constant PPROT_NONSECURE  : std_logic_vector(2 downto 0) := "010";
   constant PPROT_INSTR      : std_logic_vector(2 downto 0) := "100";
 
   -- PSLVERR
+  -- APB completion status values.
   constant PSLVERR_OKAY  : std_logic := '0';
   constant PSLVERR_ERROR : std_logic := '1';
 

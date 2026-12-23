@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share bus signals between the driver, test and design under test.
 interface peripheral_design_if (
+  // Clock for bus transactions.
   input logic hclk
 );
+  // Active-low reset and bus control signals.
   logic        hresetn;
   logic        hsel;
   logic [31:0] haddr;

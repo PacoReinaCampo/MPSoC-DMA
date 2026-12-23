@@ -40,115 +40,272 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
+-- Share multidimensional logic arrays and vector reductions.
 package vhdl_pkg is
 
-  ------------------------------------------------------------------------------
-  -- Types
-  ------------------------------------------------------------------------------
-  type std_logic_matrix is array (natural range <>) of std_logic_vector;
-  type std_logic_3array is array (natural range <>) of std_logic_matrix;
-  type std_logic_4array is array (natural range <>) of std_logic_3array;
-  type std_logic_5array is array (natural range <>) of std_logic_4array;
-  type std_logic_6array is array (natural range <>) of std_logic_5array;
-  type std_logic_7array is array (natural range <>) of std_logic_6array;
-  type std_logic_8array is array (natural range <>) of std_logic_7array;
-  type std_logic_9array is array (natural range <>) of std_logic_8array;
+  -- Select a std_logic_vector element using one index.
 
-  type xy_std_logic is array (natural range <>, natural range <>) of std_logic;
-  type xy_std_logic_vector is array (natural range <>, natural range <>) of std_logic_vector;
-  type xy_std_logic_matrix is array (natural range <>, natural range <>) of std_logic_matrix;
-  type xy_std_logic_3array is array (natural range <>, natural range <>) of std_logic_3array;
-  type xy_std_logic_4array is array (natural range <>, natural range <>) of std_logic_4array;
-  type xy_std_logic_5array is array (natural range <>, natural range <>) of std_logic_5array;
-  type xy_std_logic_6array is array (natural range <>, natural range <>) of std_logic_6array;
-  type xy_std_logic_7array is array (natural range <>, natural range <>) of std_logic_7array;
-  type xy_std_logic_8array is array (natural range <>, natural range <>) of std_logic_8array;
-  type xy_std_logic_9array is array (natural range <>, natural range <>) of std_logic_9array;
+  type std_logic_matrix_t is array (natural range <>) of std_logic_vector;
 
-  type xyz_std_logic is array (natural range <>, natural range <>, natural range <>) of std_logic;
-  type xyz_std_logic_vector is array (natural range <>, natural range <>, natural range <>) of std_logic_vector;
-  type xyz_std_logic_matrix is array (natural range <>, natural range <>, natural range <>) of std_logic_matrix;
-  type xyz_std_logic_3array is array (natural range <>, natural range <>, natural range <>) of std_logic_3array;
-  type xyz_std_logic_4array is array (natural range <>, natural range <>, natural range <>) of std_logic_4array;
-  type xyz_std_logic_5array is array (natural range <>, natural range <>, natural range <>) of std_logic_5array;
-  type xyz_std_logic_6array is array (natural range <>, natural range <>, natural range <>) of std_logic_6array;
-  type xyz_std_logic_7array is array (natural range <>, natural range <>, natural range <>) of std_logic_7array;
-  type xyz_std_logic_8array is array (natural range <>, natural range <>, natural range <>) of std_logic_8array;
-  type xyz_std_logic_9array is array (natural range <>, natural range <>, natural range <>) of std_logic_9array;
+  -- Select a std_logic_matrix_t element using one index.
 
-  function to_stdlogic (input          : boolean) return std_logic;
-  function reduce_and (reduce_and_in   : std_logic_vector) return std_logic;
-  function reduce_nand (reduce_nand_in : std_logic_vector) return std_logic;
-  function reduce_nor (reduce_nor_in   : std_logic_vector) return std_logic;
-  function reduce_or (reduce_or_in     : std_logic_vector) return std_logic;
-  function reduce_xor (reduce_xor_in   : std_logic_vector) return std_logic;
+  type std_logic_3array_t is array (natural range <>) of std_logic_matrix_t;
+
+  -- Select a std_logic_3array_t element using one index.
+
+  type std_logic_4array_t is array (natural range <>) of std_logic_3array_t;
+
+  -- Select a std_logic_4array_t element using one index.
+
+  type std_logic_5array_t is array (natural range <>) of std_logic_4array_t;
+
+  -- Select a std_logic_5array_t element using one index.
+
+  type std_logic_6array_t is array (natural range <>) of std_logic_5array_t;
+
+  -- Select a std_logic_6array_t element using one index.
+
+  type std_logic_7array_t is array (natural range <>) of std_logic_6array_t;
+
+  -- Select a std_logic_7array_t element using one index.
+
+  type std_logic_8array_t is array (natural range <>) of std_logic_7array_t;
+
+  -- Select a std_logic_8array_t element using one index.
+
+  type std_logic_9array_t is array (natural range <>) of std_logic_8array_t;
+
+  -- Select a std_logic element using two coordinates.
+
+  type xy_std_logic_t is array (natural range <>, natural range <>) of std_logic;
+
+  -- Select a std_logic_vector element using two coordinates.
+
+  type xy_std_logic_vector_t is array (natural range <>, natural range <>) of std_logic_vector;
+
+  -- Select a std_logic_matrix_t element using two coordinates.
+
+  type xy_std_logic_matrix_t is array (natural range <>, natural range <>) of std_logic_matrix_t;
+
+  -- Select a std_logic_3array_t element using two coordinates.
+
+  type xy_std_logic_3array_t is array (natural range <>, natural range <>) of std_logic_3array_t;
+
+  -- Select a std_logic_4array_t element using two coordinates.
+
+  type xy_std_logic_4array_t is array (natural range <>, natural range <>) of std_logic_4array_t;
+
+  -- Select a std_logic_5array_t element using two coordinates.
+
+  type xy_std_logic_5array_t is array (natural range <>, natural range <>) of std_logic_5array_t;
+
+  -- Select a std_logic_6array_t element using two coordinates.
+
+  type xy_std_logic_6array_t is array (natural range <>, natural range <>) of std_logic_6array_t;
+
+  -- Select a std_logic_7array_t element using two coordinates.
+
+  type xy_std_logic_7array_t is array (natural range <>, natural range <>) of std_logic_7array_t;
+
+  -- Select a std_logic_8array_t element using two coordinates.
+
+  type xy_std_logic_8array_t is array (natural range <>, natural range <>) of std_logic_8array_t;
+
+  -- Select a std_logic_9array_t element using two coordinates.
+
+  type xy_std_logic_9array_t is array (natural range <>, natural range <>) of std_logic_9array_t;
+
+  -- Select a std_logic element using three coordinates.
+
+  type xyz_std_logic_t is array (natural range <>, natural range <>, natural range <>) of std_logic;
+
+  -- Select a std_logic_vector element using three coordinates.
+
+  type xyz_std_logic_vector_t is array (natural range <>, natural range <>, natural range <>) of std_logic_vector;
+
+  -- Select a std_logic_matrix_t element using three coordinates.
+
+  type xyz_std_logic_matrix_t is array (natural range <>, natural range <>, natural range <>) of std_logic_matrix_t;
+
+  -- Select a std_logic_3array_t element using three coordinates.
+
+  type xyz_std_logic_3array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_3array_t;
+
+  -- Select a std_logic_4array_t element using three coordinates.
+
+  type xyz_std_logic_4array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_4array_t;
+
+  -- Select a std_logic_5array_t element using three coordinates.
+
+  type xyz_std_logic_5array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_5array_t;
+
+  -- Select a std_logic_6array_t element using three coordinates.
+
+  type xyz_std_logic_6array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_6array_t;
+
+  -- Select a std_logic_7array_t element using three coordinates.
+
+  type xyz_std_logic_7array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_7array_t;
+
+  -- Select a std_logic_8array_t element using three coordinates.
+
+  type xyz_std_logic_8array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_8array_t;
+
+  -- Select a std_logic_9array_t element using three coordinates.
+
+  type xyz_std_logic_9array_t is array (natural range <>, natural range <>, natural range <>) of std_logic_9array_t;
+
+  -- Map a boolean predicate to a single logic bit.
+
+  function to_stdlogic (
+    -- Boolean predicate to encode.
+    input          : boolean
+  ) return std_logic;
+  -- Reduce the input vector to a single AND result.
+
+  function reduce_and (
+    -- Vector to reduce over its declared range.
+    reduce_and_in   : std_logic_vector
+  ) return std_logic;
+  -- Reduce the input vector to a single NAND result.
+
+  function reduce_nand (
+    -- Vector to reduce over its declared range.
+    reduce_nand_in : std_logic_vector
+  ) return std_logic;
+  -- Reduce the input vector to a single NOR result.
+
+  function reduce_nor (
+    -- Vector to reduce over its declared range.
+    reduce_nor_in   : std_logic_vector
+  ) return std_logic;
+  -- Reduce the input vector to a single OR result.
+
+  function reduce_or (
+    -- Vector to reduce over its declared range.
+    reduce_or_in     : std_logic_vector
+  ) return std_logic;
+  -- Reduce the input vector to a single XOR result.
+
+  function reduce_xor (
+    -- Vector to reduce over its declared range.
+    reduce_xor_in   : std_logic_vector
+  ) return std_logic;
 
 end vhdl_pkg;
 
+-- Implement the public helpers declared above.
+
 package body vhdl_pkg is
-  ------------------------------------------------------------------------------
-  -- Functions
-  ------------------------------------------------------------------------------
+
+  -- Map a boolean predicate to a single logic bit.
+
   function to_stdlogic (
+    -- Boolean predicate to encode.
     input : boolean
-    ) return std_logic is
+  ) return std_logic is
   begin
+
     if input then
       return('1');
     else
       return('0');
     end if;
+
   end function to_stdlogic;
 
+  -- Reduce the input vector to a single AND result.
+
   function reduce_and (
+    -- Vector to reduce over its declared range.
     reduce_and_in : std_logic_vector
-    ) return std_logic is
+  ) return std_logic is
+
+    -- Accumulate the reduction over the input range.
     variable reduce_and_out : std_logic := '1';
+
   begin
+
     for i in reduce_and_in'range loop
+
       reduce_and_out := reduce_and_out and reduce_and_in(i);
+
     end loop;
+
     return reduce_and_out;
+
   end reduce_and;
 
+  -- Reduce the input vector to a single NAND result.
+
   function reduce_nand (
+    -- Vector to reduce over its declared range.
     reduce_nand_in : std_logic_vector
-    ) return std_logic is
+  ) return std_logic is
   begin
+
     return not reduce_and(reduce_nand_in);
+
   end reduce_nand;
 
+  -- Reduce the input vector to a single NOR result.
+
   function reduce_nor (
+    -- Vector to reduce over its declared range.
     reduce_nor_in : std_logic_vector
-    ) return std_logic is
+  ) return std_logic is
   begin
+
     return not reduce_or(reduce_nor_in);
+
   end reduce_nor;
 
+  -- Reduce the input vector to a single OR result.
+
   function reduce_or (
+    -- Vector to reduce over its declared range.
     reduce_or_in : std_logic_vector
-    ) return std_logic is
+  ) return std_logic is
+
+    -- Accumulate the reduction over the input range.
     variable reduce_or_out : std_logic := '0';
+
   begin
+
     for i in reduce_or_in'range loop
+
       reduce_or_out := reduce_or_out or reduce_or_in(i);
+
     end loop;
+
     return reduce_or_out;
+
   end reduce_or;
 
+  -- Reduce the input vector to a single XOR result.
+
   function reduce_xor (
+    -- Vector to reduce over its declared range.
     reduce_xor_in : std_logic_vector
-    ) return std_logic is
+  ) return std_logic is
+
+    -- Accumulate the reduction over the input range.
     variable reduce_xor_out : std_logic := '0';
+
   begin
+
     for i in reduce_xor_in'range loop
+
       reduce_xor_out := reduce_xor_out xor reduce_xor_in(i);
+
     end loop;
+
     return reduce_xor_out;
+
   end reduce_xor;
 
 end vhdl_pkg;

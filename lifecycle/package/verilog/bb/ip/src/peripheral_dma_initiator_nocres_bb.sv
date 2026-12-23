@@ -41,26 +41,34 @@
 
 import peripheral_dma_pkg::*;
 
+// Consume response packets and track completion of local DMA requests.
 module peripheral_dma_initiator_nocres_bb #(
+  // Interface widths and sizing parameters.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
 
+  // Total bits per flit, including its type.
   parameter FLIT_WIDTH = 34,
 
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
 
+  // Interface widths and sizing parameters.
   parameter NOC_PACKET_SIZE = 16,
 
+  // State encodings for the transfer sequence.
   parameter STATE_WIDTH    = 2,
   parameter STATE_IDLE     = 2'b00,
   parameter STATE_GET_ADDR = 2'b01,
   parameter STATE_DATA     = 2'b10,
   parameter STATE_GET_SIZE = 2'b11
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
+  // Incoming NoC flit and ready/valid handshake.
   input  [FLIT_WIDTH-1:0] noc_in_flit,
   input                   noc_in_valid,
   output                  noc_in_ready,
@@ -72,6 +80,7 @@ module peripheral_dma_initiator_nocres_bb #(
   output reg                  bb_we_o,
   input      [DATA_WIDTH-1:0] bb_dout_i,
 
+  // Completion feedback for the selected request table slot.
   output reg [TABLE_ENTRIES_PTRWIDTH-1:0] ctrl_done_pos,
   output reg                              ctrl_done_en
 );
@@ -81,31 +90,34 @@ module peripheral_dma_initiator_nocres_bb #(
   //////////////////////////////////////////////////////////////////////////////
 
   // State registers and next state logic
-  reg  [           STATE_WIDTH-1:0] state;
-  reg  [           STATE_WIDTH-1:0] nxt_state;
-  reg  [           ADDR_WIDTH -1:0] resp_address;
-  reg  [           ADDR_WIDTH -1:0] nxt_resp_address;
-  reg                               last_packet_of_response;
-  reg                               nxt_last_packet_of_response;
-  reg  [TABLE_ENTRIES_PTRWIDTH-1:0] resp_id;
-  reg  [TABLE_ENTRIES_PTRWIDTH-1:0] nxt_resp_id;
+  reg [           STATE_WIDTH-1:0] state;
+  reg [           STATE_WIDTH-1:0] nxt_state;
+  reg [           ADDR_WIDTH -1:0] resp_address;
+  reg [           ADDR_WIDTH -1:0] nxt_resp_address;
+  reg                              last_packet_of_response;
+  reg                              nxt_last_packet_of_response;
+  reg [TABLE_ENTRIES_PTRWIDTH-1:0] resp_id;
+  reg [TABLE_ENTRIES_PTRWIDTH-1:0] nxt_resp_id;
 
   // There is a buffer between the NoC input and the wishbone
   // handling by the state machine. Those are the connection signals
   // from buffer to wishbone
-  wire [            FLIT_WIDTH-1:0] buf_flit;
-  wire                              buf_valid;
-  reg                               buf_ready;
+  wire [FLIT_WIDTH-1:0] buf_flit;
+  wire                  buf_valid;
+  // Backpressure from the consumer of the buffered packet.
+  reg                   buf_ready;
 
-  wire                              buf_last_flit;
+  // End-of-packet indication for the current buffered flit.
+  wire buf_last_flit;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
+  // Connect the dma packet buffer interface.
   peripheral_dma_packet_buffer #(
     .FIFO_DEPTH(NOC_PACKET_SIZE)
-  ) dma_packet_buffer (
+  ) u_dma_packet_buffer (
     .clk(clk),
     .rst(rst),
 
@@ -123,27 +135,28 @@ module peripheral_dma_initiator_nocres_bb #(
   );
 
   // Is this the last flit of a packet?
-  assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) | (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
+  assign buf_last_flit = (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_LAST) |
+    (buf_flit[FLIT_TYPE_MSB:FLIT_TYPE_LSB] == FLIT_TYPE_SINGLE);
 
-  assign bb_addr_o     = resp_address;  // alias
+  assign bb_addr_o = resp_address;  // alias
 
-  assign bb_din_o      = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
+  assign bb_din_o = buf_flit[FLIT_CONTENT_MSB:FLIT_CONTENT_LSB];
 
   // Next state, wishbone combinatorial signals and counting
-  always @(*) begin
+  always @(*) begin : p_decode_response
     // Signal defaults
-    bb_en_o                     = 1'b0;
-    bb_we_o                     = 1'b0;
+    bb_en_o = 1'b0;
+    bb_we_o = 1'b0;
 
-    ctrl_done_en                = 1'b0;
-    ctrl_done_pos               = 0;
+    ctrl_done_en  = 1'b0;
+    ctrl_done_pos = 0;
 
     // Default values are old values
     nxt_resp_id                 = resp_id;
     nxt_resp_address            = resp_address;
     nxt_last_packet_of_response = last_packet_of_response;
 
-    buf_ready                   = 1'b0;
+    buf_ready = 1'b0;
 
     case (state)
       STATE_IDLE: begin
@@ -196,7 +209,8 @@ module peripheral_dma_initiator_nocres_bb #(
     endcase
   end
 
-  always @(posedge clk) begin
+  // Register the response state and transfer address.
+  always @(posedge clk) begin : p_register_response
     if (rst) begin
       state                   <= STATE_IDLE;
       resp_address            <= 0;

@@ -39,39 +39,74 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use work.vhdl_pkg.all;
-use work.peripheral_dma_pkg.all;
-use work.peripheral_bb_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_dma_pkg.all;
+  use work.peripheral_bb_pkg.all;
+
+-- Expose the two-tile DMA fixture on the BB bus.
 
 entity peripheral_dma_dut is
   port (
-    clk       : in  std_logic;
-    rst       : in  std_logic;
-    bb_addr_i : in  std_logic_vector(31 downto 0);
-    bb_din_i  : in  std_logic_vector(31 downto 0);
-    bb_en_i   : in  std_logic;
-    bb_we_i   : in  std_logic;
-    bb_dout_o : out std_logic_vector(31 downto 0)
+    -- Clock, reset and BB interface signals.
+    clk       : in    std_logic;
+    rst       : in    std_logic;
+    bb_addr_i : in    std_logic_vector(31 downto 0);
+    bb_din_i  : in    std_logic_vector(31 downto 0);
+    bb_en_i   : in    std_logic;
+    bb_we_i   : in    std_logic;
+    bb_dout_o : out   std_logic_vector(31 downto 0)
   );
 end entity peripheral_dma_dut;
 
+-- Connect local memories and route packets between the two DMA tiles.
+
 architecture rtl of peripheral_dma_dut is
+
+  -- Words indexed by the decoded bus address.
+
   type mem_t is array (0 to 63) of std_logic_vector(31 downto 0);
-  signal mem0, mem1 : mem_t := (others => (others => '0'));
 
-  signal req_flit_01, res_flit_10 : std_logic_vector(FLIT_WIDTH-1 downto 0);
-  signal req_valid_01, req_ready_01, res_valid_10, res_ready_10 : std_logic;
-  signal unused_flit_0, unused_flit_1 : std_logic_vector(FLIT_WIDTH-1 downto 0);
-  signal unused_v0, unused_v1, unused_r0, unused_r1 : std_logic;
-  signal irq0, irq1 : std_logic_vector(3 downto 0);
+  -- Separate local RAM arrays for the two tiles.
+  signal mem0 : mem_t := (others => (others => '0'));
+  signal mem1 : mem_t := (others => (others => '0'));
 
-  signal sel_dma, sel_mem0, sel_mem1, dma0_en : std_logic;
+  -- Request and response paths between the DMA tiles.
+  signal req_flit_01   : std_logic_vector(FLIT_WIDTH - 1 downto 0);
+  signal res_flit_10   : std_logic_vector(FLIT_WIDTH - 1 downto 0);
+  signal req_valid_01  : std_logic;
+  signal req_ready_01  : std_logic;
+  signal res_valid_10  : std_logic;
+  signal res_ready_10  : std_logic;
+  signal unused_flit_0 : std_logic_vector(FLIT_WIDTH - 1 downto 0);
+  signal unused_flit_1 : std_logic_vector(FLIT_WIDTH - 1 downto 0);
+  signal unused_v0     : std_logic;
+  signal unused_v1     : std_logic;
+  signal unused_r0     : std_logic;
+  signal unused_r1     : std_logic;
+  signal irq0          : std_logic_vector(3 downto 0);
+  signal irq1          : std_logic_vector(3 downto 0);
+
+  -- Select the local memory or DMA register interface.
+  signal sel_dma        : std_logic;
+  signal sel_mem0       : std_logic;
+  signal sel_mem1       : std_logic;
+  signal dma0_en        : std_logic;
   signal dma0_if_dout_o : std_logic_vector(31 downto 0);
-  signal m0_addr, m0_din, m0_dout, m1_addr, m1_din, m1_dout : std_logic_vector(31 downto 0);
-  signal m0_en, m0_we, m1_en, m1_we : std_logic;
+  signal m0_addr        : std_logic_vector(31 downto 0);
+  signal m0_din         : std_logic_vector(31 downto 0);
+  signal m0_dout        : std_logic_vector(31 downto 0);
+  signal m1_addr        : std_logic_vector(31 downto 0);
+  signal m1_din         : std_logic_vector(31 downto 0);
+  signal m1_dout        : std_logic_vector(31 downto 0);
+  signal m0_en          : std_logic;
+  signal m0_we          : std_logic;
+  signal m1_en          : std_logic;
+  signal m1_we          : std_logic;
+
 begin
+
   sel_dma  <= '1' when bb_addr_i(11 downto 8) = x"0" else '0';
   sel_mem0 <= '1' when bb_addr_i(11 downto 8) = x"1" else '0';
   sel_mem1 <= '1' when bb_addr_i(11 downto 8) = x"2" else '0';
@@ -80,8 +115,10 @@ begin
   m0_dout <= mem0(to_integer(unsigned(m0_addr(7 downto 2))));
   m1_dout <= mem1(to_integer(unsigned(m1_addr(7 downto 2))));
 
-  process (clk)
+  -- Service the two tile memories and clear their contents on reset.
+  p_tile_memory : process (clk)
   begin
+
     if rising_edge(clk) then
       if rst = '1' then
         mem0 <= (others => (others => '0'));
@@ -100,38 +137,74 @@ begin
         end if;
       end if;
     end if;
-  end process;
+
+  end process p_tile_memory;
 
   bb_dout_o <= dma0_if_dout_o when sel_dma = '1' else
                mem0(to_integer(unsigned(bb_addr_i(7 downto 2)))) when sel_mem0 = '1' else
                mem1(to_integer(unsigned(bb_addr_i(7 downto 2)))) when sel_mem1 = '1' else
                (others => '0');
 
+  -- Connect DMA tile 0 to its local memory and peer.
   u_dma_tile0 : entity work.peripheral_dma_top_bb
     generic map (TILEID => 0)
     port map (
-      clk => clk, rst => rst,
-      noc_in_req_flit => (others => '0'), noc_in_req_valid => '0', noc_in_req_ready => unused_r0,
-      noc_in_res_flit => res_flit_10, noc_in_res_valid => res_valid_10, noc_in_res_ready => res_ready_10,
-      noc_out_req_flit => req_flit_01, noc_out_req_valid => req_valid_01, noc_out_req_ready => req_ready_01,
-      noc_out_res_flit => unused_flit_0, noc_out_res_valid => unused_v0, noc_out_res_ready => '1',
-      bb_if_addr_i => bb_addr_i, bb_if_din_i => bb_din_i, bb_if_en_i => dma0_en,
-      bb_if_we_i => bb_we_i, bb_if_dout_o => dma0_if_dout_o,
-      bb_addr_o => m0_addr, bb_din_o => m0_din, bb_en_o => m0_en, bb_we_o => m0_we, bb_dout_i => m0_dout,
-      irq => irq0
+      clk               => clk,
+      rst               => rst,
+      noc_in_req_flit   => (others => '0'),
+      noc_in_req_valid  => '0',
+      noc_in_req_ready  => unused_r0,
+      noc_in_res_flit   => res_flit_10,
+      noc_in_res_valid  => res_valid_10,
+      noc_in_res_ready  => res_ready_10,
+      noc_out_req_flit  => req_flit_01,
+      noc_out_req_valid => req_valid_01,
+      noc_out_req_ready => req_ready_01,
+      noc_out_res_flit  => unused_flit_0,
+      noc_out_res_valid => unused_v0,
+      noc_out_res_ready => '1',
+      bb_if_addr_i      => bb_addr_i,
+      bb_if_din_i       => bb_din_i,
+      bb_if_en_i        => dma0_en,
+      bb_if_we_i        => bb_we_i,
+      bb_if_dout_o      => dma0_if_dout_o,
+      bb_addr_o         => m0_addr,
+      bb_din_o          => m0_din,
+      bb_en_o           => m0_en,
+      bb_we_o           => m0_we,
+      bb_dout_i         => m0_dout,
+      irq               => irq0
     );
 
+  -- Connect DMA tile 1 to its local memory and peer.
   u_dma_tile1 : entity work.peripheral_dma_top_bb
     generic map (TILEID => 1)
     port map (
-      clk => clk, rst => rst,
-      noc_in_req_flit => req_flit_01, noc_in_req_valid => req_valid_01, noc_in_req_ready => req_ready_01,
-      noc_in_res_flit => (others => '0'), noc_in_res_valid => '0', noc_in_res_ready => unused_r1,
-      noc_out_req_flit => unused_flit_1, noc_out_req_valid => unused_v1, noc_out_req_ready => '1',
-      noc_out_res_flit => res_flit_10, noc_out_res_valid => res_valid_10, noc_out_res_ready => res_ready_10,
-      bb_if_addr_i => (others => '0'), bb_if_din_i => (others => '0'), bb_if_en_i => '0',
-      bb_if_we_i => '0', bb_if_dout_o => open,
-      bb_addr_o => m1_addr, bb_din_o => m1_din, bb_en_o => m1_en, bb_we_o => m1_we, bb_dout_i => m1_dout,
-      irq => irq1
+      clk               => clk,
+      rst               => rst,
+      noc_in_req_flit   => req_flit_01,
+      noc_in_req_valid  => req_valid_01,
+      noc_in_req_ready  => req_ready_01,
+      noc_in_res_flit   => (others => '0'),
+      noc_in_res_valid  => '0',
+      noc_in_res_ready  => unused_r1,
+      noc_out_req_flit  => unused_flit_1,
+      noc_out_req_valid => unused_v1,
+      noc_out_req_ready => '1',
+      noc_out_res_flit  => res_flit_10,
+      noc_out_res_valid => res_valid_10,
+      noc_out_res_ready => res_ready_10,
+      bb_if_addr_i      => (others => '0'),
+      bb_if_din_i       => (others => '0'),
+      bb_if_en_i        => '0',
+      bb_if_we_i        => '0',
+      bb_if_dout_o      => open,
+      bb_addr_o         => m1_addr,
+      bb_din_o          => m1_din,
+      bb_en_o           => m1_en,
+      bb_we_o           => m1_we,
+      bb_dout_i         => m1_dout,
+      irq               => irq1
     );
+
 end architecture rtl;

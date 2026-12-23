@@ -38,21 +38,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Pass observed transactions to the checking path.
 class peripheral_monitor;
+  // Virtual interface used to access the test signals.
   virtual peripheral_design_if vif;
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
+  // Initialize the monitor instance.
+  function new(mailbox#(peripheral_transaction) monitor_to_scoreboard,  // Samples delivered for checking.
+               virtual peripheral_design_if vif  // Virtual interface to the design under test.
+                 );
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    this.vif = vif;
+    this.vif                   = vif;
   endfunction
 
+  // Forward completed transactions for checking.
   task run();
+    // Observed sample used for comparison.
     peripheral_transaction obs;
     forever begin
       @(posedge vif.mclk);
       if (!vif.puc_rst && vif.per_en) begin
-        obs = new();
+        obs          = new();
         obs.addr     = vif.per_addr;
         obs.is_write = (|vif.per_we);
         obs.strb     = vif.per_we;

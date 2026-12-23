@@ -1,3 +1,4 @@
+// Declare the bus pins for the slave model. This shell contains no transfer logic.
 module peripheral_bfm_slave_axi4 (
 
   // Global Signals
@@ -42,11 +43,11 @@ module peripheral_bfm_slave_axi4 (
   output reg         arready,  // Read Address Ready
 
   // Read Data Channel
-  output reg  [ 3:0] rid,      // Read ID
-  output reg  [31:0] rdata,    // Read Data
-  output reg  [ 1:0] rresp,    // Read Response
-  output reg         rlast,    // Read Last
-  output reg         rvalid,   // Read Valid
-  input  wire        rready    // Read Ready
+  output reg  [ 3:0] rid,     // Read ID
+  output reg  [31:0] rdata,   // Read Data
+  output reg  [ 1:0] rresp,   // Read Response
+  output reg         rlast,   // Read Last
+  output reg         rvalid,  // Read Valid
+  input  wire        rready   // Read Ready
 );
 endmodule  // peripheral_bfm_slave_axi4

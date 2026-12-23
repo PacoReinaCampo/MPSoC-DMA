@@ -40,51 +40,61 @@
 
 import peripheral_ahb4_pkg::*;
 
+// Model the response and memory behavior of a bus target for transaction tests.
 module peripheral_design #(
+  // Interface widths and sizing parameters.
   parameter HADDR_WIDTH = 32,
   parameter HDATA_WIDTH = 32,
   parameter MEM_DEPTH   = 64
 ) (
-  input  logic                   hclk,
-  input  logic                   hresetn,
+  // Bus clock and active-low reset.
+  input logic hclk,
+  input logic hresetn,
 
-  input  logic                   hsel,
-  input  logic [HADDR_WIDTH-1:0] haddr,
-  input  logic [            1:0] htrans,
-  input  logic                   hwrite,
-  input  logic [            2:0] hsize,
-  input  logic [            2:0] hburst,
-  input  logic [            3:0] hprot,
-  input  logic                   hmastlock,
-  input  logic [HDATA_WIDTH-1:0] hwdata,
-  input  logic                   hready,
+  // AHB address, write data and transfer controls for the bus.
+  input logic                   hsel,
+  input logic [HADDR_WIDTH-1:0] haddr,
+  input logic [            1:0] htrans,
+  input logic                   hwrite,
+  input logic [            2:0] hsize,
+  input logic [            2:0] hburst,
+  input logic [            3:0] hprot,
+  input logic                   hmastlock,
+  input logic [HDATA_WIDTH-1:0] hwdata,
+  input logic                   hready,
 
+  // AHB read data, completion and response status for the bus.
   output logic                   hreadyout,
   output logic                   hresp,
   output logic [HDATA_WIDTH-1:0] hrdata
 );
 
-  logic [HDATA_WIDTH-1:0] memory [0:MEM_DEPTH-1];
+  // Storage used to service read and write requests.
+  logic [HDATA_WIDTH-1:0] memory[0:MEM_DEPTH-1];
 
+  // Latched address-phase control and error state.
   logic                   active_q;
   logic                   write_q;
   logic [HADDR_WIDTH-1:0] addr_q;
   logic [            2:0] size_q;
   logic                   err_phase_q;
 
-  wire                    addr_req;
-  wire                    addr_oob;
-  wire  [            5:0] word_idx_in;
-  wire  [            5:0] word_idx_q;
+  // Transfer qualification, range check and word selection.
+  wire       addr_req;
+  wire       addr_oob;
+  wire [5:0] word_idx_in;
+  wire [5:0] word_idx_q;
 
   assign addr_req    = hsel && hready && (htrans == HTRANS_NONSEQ || htrans == HTRANS_SEQ);
   assign addr_oob    = (haddr[HADDR_WIDTH-1:8] != '0);
   assign word_idx_in = haddr[7:2];
   assign word_idx_q  = addr_q[7:2];
 
+  // Loop indices for the local data path.
   integer i;
 
-  always @(posedge hclk or negedge hresetn) begin
+  // Sample bus requests and update the target response on the rising edge.
+  always @(posedge hclk or negedge hresetn) begin : p_respond_to_bus
     if (!hresetn) begin
       for (i = 0; i < MEM_DEPTH; i = i + 1) begin
         memory[i] <= '0;
@@ -110,8 +120,8 @@ module peripheral_design #(
           case (size_q)
             HSIZE_BYTE: begin
               case (addr_q[1:0])
-                2'b00: memory[word_idx_q][ 7: 0] <= hwdata[ 7: 0];
-                2'b01: memory[word_idx_q][15: 8] <= hwdata[15: 8];
+                2'b00: memory[word_idx_q][7:0] <= hwdata[7:0];
+                2'b01: memory[word_idx_q][15:8] <= hwdata[15:8];
                 2'b10: memory[word_idx_q][23:16] <= hwdata[23:16];
                 2'b11: memory[word_idx_q][31:24] <= hwdata[31:24];
               endcase
@@ -120,7 +130,7 @@ module peripheral_design #(
               if (addr_q[1]) begin
                 memory[word_idx_q][31:16] <= hwdata[31:16];
               end else begin
-                memory[word_idx_q][15: 0] <= hwdata[15: 0];
+                memory[word_idx_q][15:0] <= hwdata[15:0];
               end
             end
             default: begin

@@ -43,12 +43,16 @@
 
 import peripheral_dma_pkg::*;
 
+// Store masked request fields and track pending transfers and completions by slot.
 module peripheral_dma_request_table #(
+  // Number of request slots and associated table configuration.
   parameter TABLE_ENTRIES          = 4,
   parameter TABLE_ENTRIES_PTRWIDTH = $clog2(4),
 
+  // Interrupt generation parameter for completed requests.
   parameter GENERATE_INTERRUPT = 1
 ) (
+  // Clock and reset for synchronous transfers.
   input clk,
   input rst,
 
@@ -58,6 +62,7 @@ module peripheral_dma_request_table #(
   input [DMA_REQMASK_WIDTH     -1:0] if_write_select,
   input                              if_write_en,
 
+  // Control and status access for a request slot.
   input [TABLE_ENTRIES_PTRWIDTH-1:0] if_valid_pos,
   input                              if_valid_set,
   input                              if_valid_en,
@@ -75,6 +80,7 @@ module peripheral_dma_request_table #(
   output [TABLE_ENTRIES-1:0] valid,
   output [TABLE_ENTRIES-1:0] done,
 
+  // Completion interrupt outputs.
   output [TABLE_ENTRIES-1:0] irq
 );
 
@@ -83,36 +89,45 @@ module peripheral_dma_request_table #(
   //////////////////////////////////////////////////////////////////////////////
 
   // The storage of the requests ..
-  reg     [DMA_REQUEST_WIDTH-1:0] transfer_request_table[0:TABLE_ENTRIES-1];
+  reg [DMA_REQUEST_WIDTH-1:0] transfer_request_table[0:TABLE_ENTRIES-1];
 
-  reg     [    TABLE_ENTRIES-1:0] transfer_valid;
-  reg     [    TABLE_ENTRIES-1:0] transfer_done;
+  // Per-slot flags distinguish active requests from completed transfers.
+  reg [TABLE_ENTRIES-1:0] transfer_valid;
+  reg [TABLE_ENTRIES-1:0] transfer_done;
 
-  wire    [DMA_REQUEST_WIDTH-1:0] if_write_mask;
+  // Request table update fields and write controls.
+  wire [DMA_REQUEST_WIDTH-1:0] if_write_mask;
 
-  integer                         i;
+  // Loop indices for the local data path.
+  integer i;
+  // Elaboration index for the replicated logic.
   genvar j;
 
   //////////////////////////////////////////////////////////////////////////////
-  // Module Nody
+  // Module body
   //////////////////////////////////////////////////////////////////////////////
 
-  assign if_write_mask[DMA_REQFIELD_LADDR_MSB:DMA_REQFIELD_LADDR_LSB] = {DMA_REQFIELD_LADDR_WIDTH{if_write_select[DMA_REQMASK_LADDR]}};
-  assign if_write_mask[DMA_REQFIELD_SIZE_MSB:DMA_REQFIELD_SIZE_LSB]   = {DMA_REQFIELD_SIZE_WIDTH{if_write_select[DMA_REQMASK_SIZE]}};
-  assign if_write_mask[DMA_REQFIELD_RTILE_MSB:DMA_REQFIELD_RTILE_LSB] = {DMA_REQFIELD_RTILE_WIDTH{if_write_select[DMA_REQMASK_RTILE]}};
-  assign if_write_mask[DMA_REQFIELD_RADDR_MSB:DMA_REQFIELD_RADDR_LSB] = {DMA_REQFIELD_RADDR_WIDTH{if_write_select[DMA_REQMASK_RADDR]}};
-  assign if_write_mask[DMA_REQFIELD_DIR]                              = if_write_select[DMA_REQMASK_DIR];
+  assign if_write_mask[DMA_REQFIELD_LADDR_MSB:DMA_REQFIELD_LADDR_LSB] = {
+    DMA_REQFIELD_LADDR_WIDTH{if_write_select[DMA_REQMASK_LADDR]}};
+  assign if_write_mask[DMA_REQFIELD_SIZE_MSB:DMA_REQFIELD_SIZE_LSB] = {
+    DMA_REQFIELD_SIZE_WIDTH{if_write_select[DMA_REQMASK_SIZE]}};
+  assign if_write_mask[DMA_REQFIELD_RTILE_MSB:DMA_REQFIELD_RTILE_LSB] = {
+    DMA_REQFIELD_RTILE_WIDTH{if_write_select[DMA_REQMASK_RTILE]}};
+  assign if_write_mask[DMA_REQFIELD_RADDR_MSB:DMA_REQFIELD_RADDR_LSB] = {
+    DMA_REQFIELD_RADDR_WIDTH{if_write_select[DMA_REQMASK_RADDR]}};
+  assign if_write_mask[DMA_REQFIELD_DIR] = if_write_select[DMA_REQMASK_DIR];
 
   // Write to the request table
-  always @(posedge clk) begin : proc_request_table
-    if (rst) begin : reset
+  always @(posedge clk) begin : p_update_requests
+    if (rst) begin : blk_reset
       // reset
       for (i = 0; i < TABLE_ENTRIES; i = i + 1) begin
         {transfer_valid[i], transfer_done[i]} <= 2'b00;
       end  // for
     end else begin
       if (if_write_en) begin
-        transfer_request_table[if_write_pos] <= (~if_write_mask & transfer_request_table[if_write_pos]) | (if_write_mask & if_write_req);
+        transfer_request_table[if_write_pos] <= (~if_write_mask & transfer_request_table[if_write_pos]) |
+          (if_write_mask & if_write_req);
       end
       for (i = 0; i < TABLE_ENTRIES; i = i + 1) begin
         if (if_valid_en && (if_valid_pos == i)) begin
@@ -136,7 +151,8 @@ module peripheral_dma_request_table #(
 
   // Combine the valid and done bits to one signal
   generate
-    for (j = 0; j < TABLE_ENTRIES; j = j + 1) begin
+    // Expose valid and done status independently for each request slot.
+    for (j = 0; j < TABLE_ENTRIES; j = j + 1) begin : gen_entry_status
       assign valid[j] = transfer_valid[j] & ~transfer_done[j];
       assign done[j]  = transfer_done[j];
     end
